@@ -221,14 +221,14 @@ kbd{font:11px ui-monospace,monospace;background:#F0F2F5;border:1px solid var(--l
     <section data-for="door">
       <h2>ドア・開口</h2>
       <div class="chips icons" id="doorTypes"></div>
-      <p class="hint">壁をクリックすると、その種類の標準幅で建具を置きます。壁に沿ってドラッグすると幅を決められます。斜めの壁にも置けます。<br>配置済みの建具をクリックすると選択され、下で幅を数値で変えられます。同じ種類で再クリックすると開く向きが切り替わり、別の種類を選んでクリックすると種類が変わります。</p>
+      <p class="hint">壁をクリックすると、その種類の標準幅で建具を置きます。壁に沿ってドラッグすると幅を決められます。斜めの壁にも置けます。<br>配置済みの建具をクリックすると選択され、下で幅を数値で変えられます。同じ種類で再クリックすると開く向きが切り替わり、別の種類を選んでクリックすると種類が変わります。<br><b>置いてあるドア・窓をクリックして選び、上の種類のボタンを押すと、その種類に変わります</b>（位置と幅はそのまま）。置いた直後に種類のボタンを押したときは、次に置く種類が変わるだけです。選択ツールで選んだときは、下の欄の「種類を変える」から変えられます。</p>
     </section>
 
     <section data-for="window">
       <h2>窓</h2>
       <div class="chips icons" id="winTypes"></div>
       <div id="bayPrefBox" style="display:none"><h3>出窓の形</h3><div class="chips icons" id="bayPrefShape"></div><h3>出幅</h3><div class="seg" id="bayPrefDepth"></div></div>
-      <p class="hint">壁をクリックすると、その種類の標準幅で窓を置きます。壁に沿ってドラッグすると幅を決められます。<br>配置済みの窓をクリックすると選択され、下で幅を数値で変えられます。</p>
+      <p class="hint">壁をクリックすると、その種類の標準幅で窓を置きます。壁に沿ってドラッグすると幅を決められます。<br>配置済みの窓をクリックすると選択され、下で幅を数値で変えられます。<br><b>置いてあるドア・窓をクリックして選び、上の種類のボタンを押すと、その種類に変わります</b>（位置と幅はそのまま）。置いた直後に種類のボタンを押したときは、次に置く種類が変わるだけです。選択ツールで選んだときは、下の欄の「種類を変える」から変えられます。</p>
     </section>
 
     <section data-for="room">
@@ -293,6 +293,7 @@ kbd{font:11px ui-monospace,monospace;background:#F0F2F5;border:1px solid var(--l
     <div id="selArea">
       <div id="openSel" class="selbox" style="display:none">
       <h3 id="openSelName">選択中</h3>
+      <div id="openTypeBox"><h3>種類を変える</h3><div class="seg" id="openKindSeg"><button data-k="door">ドア</button><button data-k="win">窓</button></div><div class="chips icons" id="openTypes"></div></div>
       <label class="row">幅 <span><input type="number" id="openW" min="200" max="6000" step="10"> mm</span></label>
       <div id="openNBox"><h3>枚数</h3><div class="seg" id="openNSeg"></div></div>
       <div id="openBayBox"><h3>出窓の形</h3><div class="chips icons" id="openBayShape"></div><h3>出幅</h3><div class="seg" id="openBayDepth"></div></div>
@@ -1532,7 +1533,7 @@ function dragRange(d,w){ const L=d.L; const end=alongSnap(L,along(L,w));
 // ===== 入力 =====
 const pointers=new Map(); let drag=null, space=false, pinch=null;
 cv.addEventListener('pointerdown',e=>{
-  cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId,[e.offsetX,e.offsetY]); if(e.button!==2) gapMarks=null;
+  cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId,[e.offsetX,e.offsetY]); if(e.button!==2) gapMarks=null; openFresh=false;
   // 2本指：1本目で始めた操作は取り消して（動かしかけた設備なども元に戻す）、拡大縮小と画面移動に切り替える
   if(pointers.size===2){ if(drag&&lastSnap!==snap()){ applySnap(lastSnap); updatePanels(); } drag=null; preview=null; hover=null; const p=[...pointers.values()]; pinch={d:Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]),c:[(p[0][0]+p[1][0])/2,(p[0][1]+p[1][1])/2],view:{...view}}; return; }
   const w=toWorld(e.offsetX,e.offsetY);
@@ -1639,7 +1640,7 @@ function endPointer(e){
       else { const res=eraseKeepRooms(r.L,r.from,r.to); if(res.changed){ commit(); setStatus(res.kept?KEEP_MSG:hintOf(tool)); } } break; }
     case 'open': { const r=dragRange(d,w); if(!d.moved&&!d.seg.o){ [r.from,r.to]=fitInRun(wallRun(state.walls,r.L,d.L.a,d.L.b),r.from,r.to); }   // クリックで置くときは、壁の端からはみ出さないようにずらす
       let f=inheritFlip(r.L,r.from,r.to,d.sub); if(f===null) f=defaultFlip(d.sub,r.L,r.from,r.to);
-      if(replaceRange(r.L,r.from,r.to,newOpening(d.sub,f))){ const [x,y]=P(r.L,(r.from+r.to)/2); selOpenPt=[x,y]; fixCornerFlip(selOpen()); commit(); } updateOpenPanel(); break; }
+      if(replaceRange(r.L,r.from,r.to,newOpening(d.sub,f))){ const [x,y]=P(r.L,(r.from+r.to)/2); selOpenPt=[x,y]; openFresh=!d.seg.o; fixCornerFlip(selOpen()); commit(); } updateOpenPanel(); break; }
     case 'none': if(d.changed) commit(); updatePanels(); break;
     case 'room': if(d.moved){ const [x1,x2]=[Math.min(d.a[0],d.b[0]),Math.max(d.a[0],d.b[0])], [y1,y2]=[Math.min(d.a[1],d.b[1]),Math.max(d.a[1],d.b[1])];
         if(!addManualRoom([[x1,y1],[x2,y1],[x2,y2],[x1,y2]])) setStatus('四角が小さすぎます'); }
@@ -1756,7 +1757,33 @@ function openIcon(id,ex){ const W=46,H=36,d=window.devicePixelRatio||1, cv=docum
   if(ex&&ex.bs==='corner'){ const L2=16, xa=9, ya=19; c.fillStyle=INK; c.fillRect(0,ya-t/2,xa,t); c.fillRect(xa+L2-t/2,0,t,ya+t/2); c.save(); c.translate(xa,ya); drawOpening(c,z,t,L2,{t:id,f:0,...ex,bd:300},'#fff'); c.restore(); return cv; }
   c.fillStyle=INK; c.fillRect(0,y-t/2,x0,t); c.fillRect(x0+L,y-t/2,W-x0-L,t); c.save(); c.translate(x0,y); drawOpening(c,z,t,L,{t:id,f:0,...ex},'#fff'); c.restore(); return cv; }
 function makeTypeChips(el,kind,get,set){ el.innerHTML=''; for(const id in OPEN){ if(OPEN[id].kind!==kind) continue; const b=document.createElement('button'); b.appendChild(openIcon(id)); const sp=document.createElement('span'); sp.textContent=OPEN[id].name; b.appendChild(sp); b.dataset.id=id; b.classList.toggle('on',get()===id);
-  b.onclick=()=>{ set(id); [...el.children].forEach(x=>x.classList.toggle('on',x===b)); setStatus(hintOf(tool)); }; el.appendChild(b); } }
+  b.onclick=()=>{ set(id); [...el.children].forEach(x=>x.classList.toggle('on',x===b)); if(!changeOpeningType(id,true)) setStatus(hintOf(tool)); }; el.appendChild(b); } }
+// 選択中の建具の種類を変える（2026-12-18）。位置・幅・id はそのまま。向きは、同じ分類（ドアどうし・窓どうし）なら開く側（窓は外側）と吊元を引き継ぎ、
+// ドア⇔窓のときは defaultFlip で決め直す。枚数・シャッター・面格子は変更先の型に有るものだけ残し、出窓は元が出窓ならその形、そうでなければ次に置く出窓の設定を使う
+// 元の型が「開く側」を持たない（引違い戸・引込み戸・開口など）ときは、開く側を defaultFlip（部屋の内側）から取る
+function flipFor(from,to,f,L){ const A=OPEN[from]||{}, B=OPEN[to]||{}; f=f||0;
+  const hasSide=from==='fold'||A.side||A.flips===4, hasHinge=from!=='fold'&&!A.side&&(A.flips||1)>=2;
+  let side=from==='fold'?(f&1):(f>>1)&1;
+  if(!hasSide&&L){ const d=defaultFlip(to,L,L.a,L.b); side=to==='fold'?(d&1):(d>>1)&1; }
+  const hinge=hasHinge?(f&1):0;
+  if(!B.flips||B.flips<2) return 0; if(to==='fold') return side; if(B.side) return side<<1; if(B.flips===4) return hinge|(side<<1); return hinge; }
+// openFresh：ドア・窓ツールで今置いたばかりの建具が選ばれている状態。このときツールの種類ボタンは「次に置く種類」を選ぶだけで、置いた建具は変えない
+// （種類を切り替えながら続けて置くときに、直前の建具まで変わってしまわないように）。キャンバスを押すと解除される
+let openFresh=false;
+function changeOpeningType(t,fromTool){ const s=selOpen(), B=OPEN[t]; if(!s||!B||s.o.t===t) return false; if(fromTool&&openFresh) return false;
+  const old=s.o, A=OPEN[old.t]||{}, L=lineOf(s), o={t,id:old.id||newOid()};
+  o.f=A.kind===B.kind?flipFor(old.t,t,old.f,L):defaultFlip(t,L,L.a,L.b);
+  if(B.panels){ const n=(old.n&&B.panels.includes(old.n))?old.n:openPref[t]; if(n) o.n=n; }
+  for(const k of ['sh','gr']) if(old[k]&&(B.opts||[]).includes(k)) o[k]=true;
+  if(t==='bay'){ for(const [k,v] of Object.entries(old.t==='bay'?{bs:old.bs,bd:old.bd}:bayPref)) if(v) o[k]=v; }
+  s.o=o; normalize(); regions=null; fixCornerFlip(selOpen()); commit(); updatePanels(); render();
+  setStatus((A.name||old.t)+' を '+B.name+' に変えました（Ctrl+Z で元に戻せます）'); return true; }
+let openTypeKind=null;   // 選択欄の「種類を変える」で出している分類（null＝選んだ建具と同じ分類）
+function buildOpenTypes(s){ const kind=openTypeKind||(OPEN[s.o.t]||{}).kind||'door', el=$('#openTypes');
+  $$('#openKindSeg button').forEach(b=>b.classList.toggle('on',b.dataset.k===kind));
+  if(el.dataset.kind!==kind){ el.dataset.kind=kind; el.innerHTML=''; for(const id in OPEN){ if(OPEN[id].kind!==kind) continue; const b=document.createElement('button'); b.appendChild(openIcon(id)); const sp=document.createElement('span'); sp.textContent=OPEN[id].name; b.appendChild(sp); b.dataset.id=id; b.onclick=()=>{ changeOpeningType(id); b.blur(); }; el.appendChild(b); } }
+  [...el.children].forEach(b=>b.classList.toggle('on',b.dataset.id===s.o.t)); }
+$$('#openKindSeg button').forEach(b=>b.onclick=()=>{ openTypeKind=b.dataset.k; const s=selOpen(); if(s) buildOpenTypes(s); b.blur(); });
 makeTypeChips($('#doorTypes'),'door',()=>doorSub,v=>doorSub=v);
 // 出窓の形・出幅のボタン（cur は今の値を持つ建具か bayPref、set は {bs} / {bd} を受け取る。既定値は空にして保存する）
 function buildBayControls(shapeSel,depthSel,cur,set){
@@ -1766,7 +1793,11 @@ function buildBayControls(shapeSel,depthSel,cur,set){
   for(const v of BAY_DEPTHS){ const b=document.createElement('button'); b.textContent=v+'mm'; b.classList.toggle('on',(cur.bd||BAY_D0)===v); b.onclick=()=>set({bd:v===BAY_D0?undefined:v}); de.appendChild(b); } }
 function updateBayPref(){ $('#bayPrefBox').style.display=winSub==='bay'?'':'none'; if(winSub==='bay') buildBayControls('#bayPrefShape','#bayPrefDepth',bayPref,ch=>{ Object.assign(bayPref,ch); for(const k in bayPref) if(!bayPref[k]) delete bayPref[k]; updateBayPref(); }); }
 makeTypeChips($('#winTypes'),'win',()=>winSub,v=>{ winSub=v; updateBayPref(); });
-function updateOpenPanel(){ const s=(tool==='door'||tool==='window'||tool==='select')?selOpen():null; $('#openSel').style.display=s?'':'none'; if(!s) return;
+function updateOpenPanel(){ const s=(tool==='door'||tool==='window'||tool==='select')?selOpen():null; $('#openSel').style.display=s?'':'none'; if(!s){ openTypeKind=null; return; }
+  // 選択ツールのときは選択欄に種類のボタンを出す。ドア・窓ツールでは上の種類のボタンがそのまま「種類を変える」になるので出さず、選んだ建具の種類を光らせる
+  $('#openTypeBox').style.display=tool==='select'?'':'none'; if(tool==='select') buildOpenTypes(s);
+  else if(!openFresh){ const el=tool==='door'?$('#doorTypes'):$('#winTypes'), k=tool==='door'?'door':'win'; if((OPEN[s.o.t]||{}).kind===k){ if(k==='door') doorSub=s.o.t; else { winSub=s.o.t; updateBayPref(); } }   // 光っているボタン＝次に置く種類にそろえる
+    [...el.children].forEach(b=>b.classList.toggle('on',b.dataset.id===s.o.t)); }
   const o=OPEN[s.o.t]||{name:s.o.t,flips:1}; $('#openSelName').textContent='選択中：'+o.name+(o.panels&&(s.o.n||s.o.t!=='fold')?'（'+openPanels(s.o)+'枚）':'');
   const nb=$('#openNSeg'); $('#openNBox').style.display=o.panels?'':'none'; nb.innerHTML='';
   if(o.panels) for(const n of o.panels){ const b=document.createElement('button'); b.textContent=n+'枚'; b.classList.toggle('on',s.o.n?s.o.n===n:(s.o.t!=='fold'&&openPanels(s.o)===n)); b.onclick=()=>setOpenOpt({n}); nb.appendChild(b); }
