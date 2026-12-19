@@ -115,12 +115,46 @@ kbd{font:11px ui-monospace,monospace;background:#F0F2F5;border:1px solid var(--l
   header{gap:4px;padding:0 8px}
   header h1,header .lbl,header .fname,#loadJson,#saveJson,#saveAs,#clearAll{display:none}
   header .mOnly{display:inline-block}
-  header button{padding:6px 9px}
+  header button{padding:6px 8px}
   /* 選んだものの欄とツールの説明を、グリッドの設定より上に出す */
   .panel{display:flex;flex-direction:column}
   #selArea{order:-2}
   .panel section,#gridHr{order:-1}
 }
+
+/* ヘルプ（2026-12-18） */
+.helpWrap{position:fixed;inset:0;z-index:50;display:none}
+.helpWrap.on{display:block}
+.helpBack{position:absolute;inset:0;background:rgba(20,30,50,.25)}
+.helpPanel{position:absolute;top:0;right:0;bottom:0;width:min(460px,100%);background:#fff;box-shadow:-8px 0 30px rgba(20,30,50,.2);display:flex;flex-direction:column}
+.helpHead{display:flex;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);font-size:16px}
+.helpHead button{border:0;background:transparent;font-size:22px;line-height:1;padding:2px 8px}
+.helpIntro{margin:10px 14px 0;padding:10px 12px;background:#FFF6E0;border:1px solid #F2D58A;border-radius:8px;font-size:13px;line-height:1.6}
+#helpQ{margin:12px 14px 6px;padding:10px 12px;font:inherit;font-size:15px;border:1px solid var(--line);border-radius:8px;background:#F7F9FC}
+.helpCats{display:flex;flex-wrap:wrap;gap:5px;padding:4px 14px 10px;border-bottom:1px solid var(--line)}
+.helpCats button{padding:4px 9px;font-size:12px;border-radius:14px}
+.helpCats button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.helpList{flex:1;overflow:auto;padding:6px 14px 14px}
+.helpItem{border:1px solid var(--line);border-radius:8px;margin:8px 0;background:#FAFBFD}
+.helpItem summary{cursor:pointer;padding:10px 12px;font-weight:600;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px}
+.helpItem summary::-webkit-details-marker{display:none}
+.helpItem summary::before{content:'▸';color:var(--muted);font-size:12px}
+.helpItem[open] summary::before{content:'▾'}
+.helpTag{margin-left:auto;font-size:11px;font-weight:500;color:var(--muted);background:#EEF1F5;border-radius:10px;padding:1px 8px;white-space:nowrap}
+.helpBody{padding:0 14px 12px;font-size:13.5px;line-height:1.75}
+.helpBody ol,.helpBody ul{padding-left:1.3em;margin:6px 0}
+.helpBody p{margin:6px 0}
+.helpUse{margin-top:6px;font-size:12px}
+.helpCount{font-size:12px;color:var(--muted);margin:6px 0 0}
+.helpNone{margin-top:8px;padding:14px;background:#F7F9FC;border-radius:8px;font-size:13px;line-height:1.7}
+.helpKeys{border-collapse:collapse;width:100%}
+.helpKeys td{padding:4px 6px;border-bottom:1px dotted var(--line);vertical-align:top}
+.helpKeys td:first-child{white-space:nowrap}
+.helpSamples{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.helpSample{text-align:left;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.helpSample small{color:var(--muted);font-size:12px}
+.helpFoot{display:flex;align-items:center;gap:6px;padding:10px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.helpFoot button{font-size:12px}
 </style>
 </head>
 <body>
@@ -137,6 +171,7 @@ kbd{font:11px ui-monospace,monospace;background:#F0F2F5;border:1px solid var(--l
   <button id="clearAll">白紙</button>
   <button id="fileBtn" class="mOnly" title="読込・保存・白紙">ファイル</button>
   <button id="exportImg" class="primary">JPEG<span class="lbl">書き出し</span></button>
+  <button id="helpBtn" title="ヘルプ（F1）">？<span class="lbl"> ヘルプ</span></button>
   <input type="file" id="fileIn" accept=".json" hidden>
 </header>
 <div class="menu" id="fileMenu">
@@ -152,6 +187,15 @@ kbd{font:11px ui-monospace,monospace;background:#F0F2F5;border:1px solid var(--l
   <button data-range="pick">範囲をドラッグで指定<small>図面の上で四角く囲んだ範囲だけ</small></button>
   <label class="menuopt"><input type="checkbox" id="exportSnap"> 指定する範囲をグリッドに合わせる<small>Alt を押している間は一時的に逆になります</small></label>
 </div>
+<div id="helpWrap" class="helpWrap"><div id="helpBack" class="helpBack"></div>
+<aside class="helpPanel" role="dialog" aria-label="ヘルプ">
+  <div class="helpHead"><b>ヘルプ</b><span class="sp"></span><button id="helpClose" title="閉じる（Esc）">×</button></div>
+  <div id="helpIntro" class="helpIntro" style="display:none"><b>はじめての方へ</b>：下の手順で 1 枚描けます。見本を触ってみたいときは「サンプル図面」から。このヘルプは右上の「？」（F1 キー）でいつでも開けます。</div>
+  <input id="helpQ" type="search" placeholder="キーワードで探す（例：ドア 向き）" autocomplete="off">
+  <div id="helpCats" class="helpCats"></div>
+  <div id="helpList" class="helpList"></div>
+  <div class="helpFoot"><button id="helpStart">5分で1枚描く</button><button id="helpSampleLink">サンプル図面</button><span class="sp"></span><span id="helpVer"></span></div>
+</aside></div>
 <main>
   <nav class="rail" id="rail">
     <button data-tool="select" title="V"><svg viewBox="0 0 24 24"><path d="M6 3l12 7.5-5.2 1.2L10 18z"/><path d="M13 12l4.5 6"/></svg>選択</button>
@@ -2114,6 +2158,207 @@ $$('#exportMenu button').forEach(b=>b.onclick=()=>{ closeExportMenu(); const k=b
   else setExportPick(true); });
 function syncPanels(){ $$('#areaAllSeg button').forEach(x=>x.classList.toggle('on',x.dataset.a===state.areaMode)); $$('#thickSeg button, #thickSegExt button').forEach(x=>x.classList.toggle('on',x.dataset.th===state.thick)); $$('#angleSeg button').forEach(x=>x.classList.toggle('on',x.dataset.ang===state.angle)); $('#joMode').value=state.joMode; $('#dimUnit').value=state.dimUnit; updateGridPanel(); $('#freePlace').checked=state.freePlace; $('#textSnap').checked=state.textSnap; syncFixStyle(); updatePanels(); }
 
+// ===== ヘルプ（2026-12-18）=====
+// 右上の「？」・F1・? キーで開く。HELP の各項目は {id, cat, t:見出し, k:検索用の言い換え（ひらがな読みも）, b:本文 HTML, tool?:「このツールを使う」で切り替えるツール}
+// 検索は見出し・言い換え・本文を、全角半角・カタカナひらがな・大文字小文字をそろえてから探す（空白で区切った語はすべて含むものだけ）
+const APP_VERSION = '2026.12.19';
+const HELP_CATS = [['start','はじめに'],['wall','壁'],['open','ドア・窓'],['room','部屋・面積'],['fix','設備・家具'],['text','文字・寸法'],['ext','庭・外構'],['edit','選択・編集'],['file','保存・書き出し'],['view','画面・スマホ'],['faq','よくある質問'],['key','ショートカット']];
+const K = s => `<kbd>${s}</kbd>`;
+const HELP = [
+ {id:'quick',cat:'start',t:'5分で1枚描く（基本の流れ）',k:'はじめ 使い方 流れ 最初 基本 手順 チュートリアル つかいかた',b:`<ol>
+  <li><b>壁を引く</b>：左の「壁」${K('1')}を選び、図面の上をドラッグ。外壁は「厚い」、部屋の間は「普通」がおすすめです。</li>
+  <li><b>ドア・窓を置く</b>：「ドア」${K('3')}・「窓」${K('4')}で種類を選び、壁をクリック。</li>
+  <li><b>部屋に名前と色を付ける</b>：「部屋」${K('5')}で壁に囲まれた所をクリックし、右の欄の「LDK」「洋室」などを押す。帖数は自動で出ます。</li>
+  <li><b>設備・家具を置く</b>：「設備」${K('6')}で種類を選び、図面をクリック。</li>
+  <li><b>寸法・文字を入れる</b>：「寸法」${K('9')}はドラッグ、「文字」${K('7')}はクリックして右の欄に入力。</li>
+  <li><b>保存して書き出す</b>：上の「保存」で図面をファイルに残し、「JPEG書き出し」で画像にします。</li></ol>
+  <p>迷ったら下の状況欄を見てください。今のツールでできる操作が出ています。見本は「サンプル図面を開く」から読み込めます。</p>
+  <p>スマホ・タブレットでは、ツールは画面の下、右の欄の内容は図面の下に出ます。</p>`},
+ {id:'screen',cat:'start',t:'画面の見方',k:'画面 説明 ボタン どこ 場所 がめん',b:`<ul>
+  <li><b>左の列</b>：ツール（選択・壁・消す・ドア・窓・部屋・設備・文字・矢印・寸法・移動）。</li>
+  <li><b>中央</b>：図面。マス目（グリッド）に吸い付きます。</li>
+  <li><b>右の欄</b>：いま選んでいるツールの設定と、選んだもの（ドア・部屋など）の設定。</li>
+  <li><b>上</b>：戻す・進む、拡大・縮小・全体、ファイル名、読込・保存、白紙、JPEG書き出し、ヘルプ（？）。</li>
+  <li><b>下の状況欄</b>：グリッドの間隔と、今できる操作のヒント。</li></ul>`},
+ {id:'samples',cat:'start',t:'サンプル図面を開く',k:'サンプル 見本 例 テンプレート ひな形',b:`<p>見本の図面を読み込みます。<b>今の図面は置き換わる</b>ので、必要なら先に「保存」してください。</p><div class="helpSamples"></div>`},
+ {id:'grid',cat:'start',t:'グリッド（吸い付く間隔）を変える',k:'グリッド マス 目盛り 吸着 スナップ 細かく ずれる 半端 間隔 455 910 自由配置',b:`<p>右の欄のいちばん上で選びます。標準は 455mm（半間）。910・455・300・100・50・10mm と、910mm の 1/2・1/4・1/8、好きな数値（10〜2000mm）にできます。</p>
+  <ul><li>壁・ドア・設備・寸法はこの間隔に吸い付きます。</li>
+  <li>「設備・建具はグリッドに吸着させない（自由配置）」にすると、設備とドア・窓は 1mm 単位で動きます。</li>
+  <li>${K('Alt')} を押している間だけ、吸い付く・吸い付かないが逆になります。</li></ul>`},
+ // ---- 壁
+ {id:'wall',cat:'wall',tool:'wall',t:'壁を引く',k:'壁 線 引く 描く 外壁 間仕切り かべ ひく',b:`<ol><li>左の「壁」${K('1')}を選ぶ。</li><li>図面の上で、始まりから終わりまでドラッグ。長さが表示されます。</li></ol>
+  <ul><li>${K('Shift')} を押しながらだと、必ず縦か横にまっすぐ引けます。</li>
+  <li>緑の丸が出たら、すでにある壁の端や線の上に吸い付いています。壁どうしがきちんとつながり、部屋として認識されます。</li></ul>`},
+ {id:'thick',cat:'wall',tool:'wall',t:'壁の厚さを変える',k:'厚さ 太さ 外壁 厚い 薄い 普通 あつさ',b:`<p>壁ツールの「厚さ」で、薄い 65mm／普通 100mm／厚い 150mm を選びます。これから引く壁に使われます。</p>
+  <ul><li>すでにある壁は、壁ツールでその壁を<b>クリック</b>（ドラッグしない）すると、選んでいる厚さに変わります。</li>
+  <li>選択ツールで壁を選び、右の欄で変えることもできます。</li></ul>`},
+ {id:'angle',cat:'wall',tool:'wall',t:'斜めの壁・角度',k:'斜め 角度 45 自由 ななめ',b:`<p>壁ツールの「角度」で選びます。「縦横のみ」「45°」「自由」。自由でも、ほぼ縦横なら自動でまっすぐにそろえます。斜めの壁にもドア・窓・部分削除が使えます。</p>`},
+ {id:'erase',cat:'wall',tool:'erase',t:'壁の一部を消す・開口をつくる',k:'消す 削除 一部 部分 開口 穴 切る けす 壁を消す',b:`<p>左の「消す」${K('2')}を使います。</p>
+  <ul><li>壁を<b>クリック</b>：1マス分（グリッドの間隔ぶん）消えます。</li>
+  <li>壁に沿って<b>なぞる</b>：なぞった範囲だけ消えます。長い壁の途中に開口をつくれます。</li>
+  <li>名前を付けた部屋どうしの間の壁を消すと、部屋がつながらないよう区切り線が残ります。</li>
+  <li>文字・設備・寸法線・矢印は、クリックで消えます。</li></ul>`},
+ {id:'divider',cat:'wall',tool:'wall',t:'区切り線（壁のない境目）',k:'区切り 境目 境界 破線 玄関 廊下 つながる 分ける くぎり',b:`<p>LDKと廊下、廊下と玄関のように<b>壁がない所</b>を部屋として分けたいときに使います。壁ツールの厚さで「区切り線」を選んで引きます。</p>
+  <ul><li>画面では破線で見え、<b>JPEGには出ません</b>。</li><li>区切り線の上にはドア・窓は置けません。</li></ul>`},
+ // ---- ドア・窓
+ {id:'opening',cat:'open',tool:'door',t:'ドア・窓を置く',k:'ドア 窓 建具 扉 置く 入れる 玄関ドア とびら まど',b:`<ol><li>「ドア」${K('3')}か「窓」${K('4')}を選び、右の欄で種類を押す。</li>
+  <li>壁を<b>クリック</b>すると標準の幅で置けます。壁に沿って<b>ドラッグ</b>すると幅を決められます。</li></ol>
+  <ul><li>ドアは部屋の内側へ開き、窓のシャッター・面格子・出窓は外側に付くよう、向きが自動で決まります（部屋と部屋の間の壁は自動では決まりません）。</li>
+  <li>壁の端に近い所をクリックしても、壁からはみ出さない位置に置かれます。</li></ul>`},
+ {id:'types',cat:'open',t:'ドア・窓の種類',k:'種類 一覧 引き戸 開き戸 引戸 折れ戸 掃き出し 出窓',b:`<p><b>ドア（10種類）</b>：片開き・両開き・親子・片引き戸・引違い戸・両引き戸・引込み戸・アウトセット・折れ戸・開口</p>
+  <p><b>窓（10種類）</b>：引違い窓・掃き出し窓・片引き窓・FIX窓・上げ下げ窓・片開き窓・すべり出し窓・ルーバー窓・出窓・小窓</p>`},
+ {id:'flip',cat:'open',t:'ドア・窓の向きを変える',k:'向き 反対 逆 開く方向 吊元 左右 内開き 外開き 回転 むき',b:`<ul><li>同じ種類を選んだまま、そのドアをもう一度クリックすると向きが順に切り替わります。</li>
+  <li>選択ツールで選び、浮かぶボタン（↔）か右の欄の「向きを変える」でも切り替えられます。</li></ul>`},
+ {id:'owidth',cat:'open',tool:'select',t:'ドア・窓の幅を変える・動かす',k:'幅 サイズ 大きさ 広げる 狭める 移動 ずらす はば',b:`<p>選択ツールでドア・窓をクリックして選びます。</p>
+  <ul><li>右の欄の「幅」に数値（mm）を入れる。</li><li>両端の丸いつまみをドラッグ。</li>
+  <li>本体をドラッグすると、壁に沿って動きます（壁の端で止まります）。</li></ul>`},
+ {id:'otype',cat:'open',tool:'select',t:'ドア・窓の種類を変える',k:'種類 変更 変える 取り替え 交換 しゅるい',b:`<ul><li><b>選択ツール</b>で選ぶと、右の欄に「種類を変える」が出ます。押すとその種類に変わります（「ドア｜窓」でドアと窓の入れ替えも）。</li>
+  <li><b>ドア・窓ツール</b>では、置いてあるドア・窓をクリックしてから上の種類ボタンを押すと変わります。置いた直後に押したときは、次に置く種類が変わるだけです。</li>
+  <li>位置と幅はそのまま残ります。元に戻すときは ${K('Ctrl+Z')}。</li></ul>`},
+ {id:'oopts',cat:'open',tool:'select',t:'枚数・シャッター・面格子・出窓の形',k:'枚数 シャッター 雨戸 面格子 格子 出窓 コーナー 3枚 4枚',b:`<p>選択ツールでドア・窓を選ぶと、右の欄で次のものを変えられます。</p>
+  <ul><li>枚数（引き戸・引違い窓・折れ戸など）</li><li>シャッター・雨戸、面格子（窓の外側に描かれます）</li><li>出窓の形（台形・角形・三角・弓形・コーナー）と出幅</li></ul>`},
+ {id:'odel',cat:'open',t:'ドア・窓を消す（壁に戻す）',k:'ドア 窓 消す 削除 戻す 壁に戻す',b:`<ul><li>「消す」ツールでドア・窓をクリックすると、ただの壁に戻ります（壁の厚さはそのまま）。</li>
+  <li>選択ツールで選び、ごみ箱ボタンか「壁に戻す」でも同じです。</li></ul>`},
+ // ---- 部屋・面積
+ {id:'room',cat:'room',tool:'room',t:'部屋に名前と色を付ける',k:'部屋 名前 色 塗る LDK 洋室 和室 ラベル へや なまえ いろ',b:`<ol><li>「部屋」${K('5')}を選び、壁に囲まれた所をクリック。</li><li>右の欄の「LDK」「洋室」などを押すと、名前と色がまとめて付きます。名前は欄に打ち込んでもかまいません。</li></ol>
+  <ul><li>壁がない所は、ドラッグで四角く囲むと部屋になります。L字や斜めは「角をクリックして囲む」。</li></ul>`},
+ {id:'color',cat:'room',t:'部屋の色をあとから変える',k:'色 変える 塗り なし 白 カラー いろ',b:`<p>選択ツールか部屋ツールで部屋をクリックし、右の欄の色見本を押します。「その他の色」で好きな色、斜線の見本で「塗りなし」。何度でも変えられます。</p>`},
+ {id:'jo',cat:'room',tool:'room',t:'帖数・㎡の表示と換算',k:'帖 畳 じょう 面積 ㎡ 平米 換算 広さ 表示 1.62',b:`<ul><li>部屋ツールの「面積の表示（全部の部屋）」で、帖／㎡／両方／なしを一度に切り替えます。1部屋だけ変えるときは、その部屋を選んで「面積の表示」を変えます。</li>
+  <li>「帖の換算」は 910×1820mm＝1帖 か 1.62㎡＝1帖。不動産の広告では 1帖あたり 1.62㎡以上で数える決まりで、どちらもその範囲に収まります。</li>
+  <li>面積は<b>壁の中心線</b>で囲んだ広さ（壁芯）で計算しています。</li></ul>`},
+ {id:'area',cat:'room',tool:'select',t:'面積を合計する（㎡・坪）',k:'合計 面積 坪 足す 延床 専有面積 つぼ',b:`<ul><li>選択ツールで、${K('Shift')}（または ${K('Ctrl')}）を押しながら部屋をクリックしていくと、選んだ部屋の合計が㎡と坪で出ます。</li>
+  <li>スマホは、部屋を選んで「ほかの部屋も選んで面積を合計」を押し、タップで足していきます。</li>
+  <li>何もない所からドラッグして囲んでも、丸ごと入った部屋が合計されます。</li></ul>`},
+ {id:'noroom',cat:'room',tool:'room',t:'クリックしても部屋にならない',k:'部屋にならない 囲まれていない 赤い丸 塗れない クリックしても 閉じない',b:`<p>壁がどこかで途切れていると、部屋として認識されません。部屋ツールでクリックすると、途切れている所に<b>赤い丸</b>が出ます。</p>
+  <ul><li>壁を延ばしてつなぐ（壁の端に緑の丸が出る所まで）。</li><li>壁のない境目は「区切り線」で閉じる。</li><li>または、ドラッグで四角く囲んで部屋を作る。</li></ul>`},
+ // ---- 設備
+ {id:'fix',cat:'fix',tool:'fix',t:'設備・家具を置く',k:'設備 家具 キッチン 浴室 風呂 ユニットバス トイレ 洗面 洗濯機 冷蔵庫 ベッド ソファ 収納 クローゼット せつび',b:`<ol><li>「設備」${K('6')}を選び、右の欄で種類とパターン（例：トイレ→タンクレス）を押す。</li><li>図面をクリックすると置けます。大きさは日本の一般的な実寸です。</li></ol>
+  <p>設備に文字は入りません。名前を書くときは文字ツールで書き足してください。</p>`},
+ {id:'fixedit',cat:'fix',tool:'select',t:'設備を回す・反転・大きさを変える',k:'回転 回す 向き 反転 サイズ 大きさ 角度 斜め まわす',b:`<ul><li>${K('R')}：90°回転、${K('M')}：左右反転（浮かぶボタンでも）。</li>
+  <li>上の回転つまみをドラッグすると好きな角度に回せます（15°ごと・壁の向きに吸い付きます）。角度は右の欄に数値でも入れられます。</li>
+  <li>四隅と辺のつまみで大きさを変えられます。右の欄の幅・奥行き・サイズのボタンでも。</li></ul>`},
+ {id:'kitchen',cat:'fix',t:'キッチンの設定（コンロ・IH・食洗機）',k:'キッチン コンロ IH ガス 食洗機 口 シンク',b:`<p>キッチンを選ぶと、右の欄で口数（なし・1〜4口）、ガス／IH、食洗機を選べます。I型・対面・L型・II型・コの字・アイランド・ミニのほか、シンク台・コンロ台・調理台の部品を並べて好きな形にもできます。</p>`},
+ {id:'stairs',cat:'fix',t:'階段',k:'階段 段数 踊り場 回り段 らせん 2階 かいだん',b:`<p>設備ツールの「階段」。直階段・折り返し・L字・曲がり部分だけの部品・らせん階段があります。選ぶと段数・階高を入れられ、住宅の目安から外れると赤字で知らせます。上り始める側は回転と左右反転で合わせ、上り方向の矢印は表示を切り替えられます。</p>`},
+ {id:'zorder',cat:'fix',t:'重なり順（前に出す・後ろにする）',k:'重なり 前 後ろ 隠れる 上に 下に 前面 背面',b:`<p>設備どうし・文字どうしの重なり順は、選んで浮かぶボタンか右の欄の「前面へ」「背面へ」、${K(']')} ${K('[')}（${K('Shift')} で最前面・最背面）で変えます。壁より前には出ません。</p>`},
+ // ---- 文字・寸法
+ {id:'text',cat:'text',tool:'text',t:'文字を入れる',k:'文字 テキスト 名前 書く 入力 縦書き フォント 字体 太字 大きさ もじ',b:`<ol><li>「文字」${K('7')}を選び、図面をクリック。</li><li>右の欄に内容を打ち込みます。</li></ol>
+  <ul><li>大きさ・横書き／縦書き・字体・太字は右の欄で。右下のつまみを引いても大きさが変わります。</li>
+  <li>選んだ文字は矢印キーで 10mm（${K('Shift')} で 100mm）ずつ動きます。</li></ul>`},
+ {id:'dim',cat:'text',tool:'dim',t:'寸法線を引く',k:'寸法 長さ 測る mm メートル すんぽう',b:`<p>「寸法」${K('9')}を選び、測りたい範囲をドラッグ。長さは実寸から自動で入ります。単位は mm か m。消すときは「消す」ツールでクリック。</p>`},
+ {id:'arrow',cat:'text',tool:'arrow',t:'矢印線を引く',k:'矢印 線 動線 上り やじるし',b:`<p>「矢印」${K('0')}を選び、点を順にクリック。最後の点をもう一度クリック（または ${K('Enter')}）で完成。${K('Backspace')} で1つ戻す、${K('Esc')} でやめる。</p>`},
+ {id:'north',cat:'text',tool:'fix',t:'方位記号を入れる',k:'方位 北 N 東西南北 ほうい',b:`<p>設備ツールの「その他」→「方位」。「円と矢印」か「N付き」を選んでクリック。回転つまみで向きを合わせます。</p>`},
+ // ---- 外構
+ {id:'ext',cat:'ext',t:'庭・駐車場・外構を描く',k:'庭 外構 敷地 駐車場 フェンス 塀 植栽 車 門 道路 境界 デッキ にわ',b:`<ol><li><b>敷地を囲む</b>：壁ツールの「外構の線」で、敷地境界線・フェンス・塀を選んで引く。</li>
+  <li><b>地面を塗る</b>：部屋ツールで庭や駐車場をクリックし、右の欄の「外構（地面）」で庭・駐車場などを押す（芝・コンクリート・砂利などの色）。</li>
+  <li><b>外構の設備を置く</b>：設備ツールの「外構」で、車・自転車・植栽・門・ウッドデッキ・物置・立水栓。</li></ol>
+  <p>庭と駐車場を分けるときは、境目に区切り線を引きます。</p>`},
+ // ---- 選択・編集
+ {id:'select',cat:'edit',tool:'select',t:'選ぶ・動かす・消す',k:'選択 選ぶ 動かす 移動 削除 消す えらぶ',b:`<ul><li>「選択」${K('V')}でクリックすると、文字・設備・寸法線・ドア・窓・壁・部屋を選べます。</li>
+  <li>選んだものの近くに出るボタンで、回転・複製・削除など。右の欄で細かく変えられます。</li>
+  <li>${K('Delete')} で削除、${K('Esc')} で選択を外します。</li></ul>`},
+ {id:'multi',cat:'edit',tool:'select',t:'まとめて選ぶ・まとめて動かす',k:'まとめて 複数 範囲 全部 一括 移動 コピー 囲む',b:`<p>選択ツールで、何もない所からドラッグして四角く囲むと、中に丸ごと入っているものをまとめて選べます。囲みの中をドラッグでまとめて移動、${K('Ctrl+D')} でまとめて複製、${K('Delete')} でまとめて削除。</p>`},
+ {id:'undo',cat:'edit',t:'元に戻す・やり直す',k:'戻す 元に戻す 取り消し 間違えた まちがえた 間違い まちがい 失敗 アンドゥ やり直し もどす',b:`<p>${K('Ctrl+Z')}（Mac は ${K('⌘+Z')}）か上の「↶」で1つ前に戻ります。100回まで戻せます。やり直しは ${K('Ctrl+Y')} か「↷」。</p>`},
+ {id:'copy',cat:'edit',t:'コピー・複製する',k:'コピー 複製 貼り付け 同じもの ペースト',b:`<ul><li>選んだ設備・文字は ${K('Ctrl+D')} で複製。</li><li>${K('Ctrl+C')} → ${K('Ctrl+V')} で、文字と設備を貼るたびに少しずらして置けます。</li></ul>`},
+ // ---- 保存・書き出し
+ {id:'save',cat:'file',t:'保存する・続きを開く',k:'保存 セーブ 開く 読込 ファイル 続き json 上書き 名前を付けて ほぞん',b:`<ul><li>「保存」：図面をファイル（.json）に保存。Chrome・Edge では、2回目から同じファイルに上書きされます（${K('Ctrl+S')}）。</li>
+  <li>「名前を付けて保存」：別の名前で残す（${K('Ctrl+Shift+S')}）。</li>
+  <li>「読込」：保存したファイルを開いて続きを描く（${K('Ctrl+O')}）。</li></ul>
+  <p>ファイル名の先頭に ● が出ているときは、まだ保存していない変更があります。</p>`},
+ {id:'autosave',cat:'file',t:'自動保存と、図面が消えるとき',k:'消えた 自動保存 なくなった 戻らない 履歴 キャッシュ 別のパソコン',b:`<p>描いた図面はブラウザに自動で保存され、開き直すと戻ります。ただし次のときは戻りません。</p>
+  <ul><li>ブラウザの閲覧履歴データ（サイトのデータ）を消した</li><li>シークレットウィンドウで使った</li><li>別のパソコン・別のブラウザで開いた</li><li>「白紙」で新しく始めた</li></ul>
+  <p><b>大事な図面は必ず「保存」でファイルに残してください。</b></p>`},
+ {id:'export',cat:'file',t:'JPEGで書き出す（マイソク・チラシ用）',k:'書き出し 画像 JPEG jpg 印刷 マイソク チラシ 出力 エクスポート かきだし',b:`<p>上の「JPEG書き出し」を押し、範囲を選びます。</p>
+  <ul><li>図面全体（余白付き）／今見えている範囲／範囲をドラッグで指定</li>
+  <li>白い背景で、グリッド・区切り線・選択の印は出ません。10mの間取りで横およそ 2,100 ピクセル。</li></ul>
+  <p>JPEG はあとから直せないので、直す可能性がある図面は .json の保存も残してください。</p>`},
+ {id:'clear',cat:'file',t:'白紙から描く',k:'白紙 新規 リセット 最初から クリア 新しく',b:`<p>上の「白紙」で図面をすべて消して新しく始めます。今の図面は消えるので、先に「保存」してください。間違えて押したときは ${K('Ctrl+Z')} で戻せます。</p>`},
+ // ---- 画面・スマホ
+ {id:'zoom',cat:'view',t:'拡大・縮小・画面の移動',k:'拡大 縮小 ズーム 移動 スクロール 見えない 全体 大きく 小さく',b:`<ul><li>マウスのホイールで拡大・縮小。上の「＋」「－」、「全体」で図面全体を表示。</li>
+  <li>どのツールでも、右ボタンを押したままドラッグ、${K('Space')}＋ドラッグ、ホイールボタンのドラッグで画面を動かせます。</li>
+  <li>スマホ・タブレットは2本指で拡大・移動。</li></ul>`},
+ {id:'mobile',cat:'view',t:'スマホ・タブレットで使う',k:'スマホ iPhone タブレット iPad Android タッチ 携帯',b:`<ul><li>ツールは画面の下、設定は図面の下に出ます。「メニューをたたむ」で図面を広く使えます。</li>
+  <li>読込・保存・白紙は上の「ファイル」の中にあります。</li>
+  <li>面積の合計は「タップで部屋を足す」をオンにして使います。</li>
+  <li>ブラウザの「ホーム画面に追加」で、アプリのようにアイコンから開けます。</li></ul>`},
+ {id:'mono',cat:'view',tool:'fix',t:'設備をモノクロで表示する',k:'モノクロ 白黒 カラー 色なし',b:`<p>設備ツールの「表示スタイル」で、カラー／モノクロを切り替えます。書き出す JPEG にもそのまま出ます。</p>`},
+ // ---- よくある質問
+ {id:'faq-label',cat:'faq',t:'部屋の名前が重なる・はみ出す',k:'重なる はみ出す 文字 狭い 部屋名 読めない',b:`<p>トイレや収納など狭い部屋では、名前が入りきらないことがあります。短い名前（例：WC）にする、その部屋の面積の表示を「なし」にする、または文字ツールで別の場所に書くと読みやすくなります。</p>`},
+ {id:'faq-door',cat:'faq',t:'ドアが部屋の外に開いている',k:'外に開く 向き 逆 反対 開き方',b:`<p>部屋と部屋の間の壁では、どちらに開くかを自動で決められません。そのドアを同じ種類のままもう一度クリックするか、選択ツールで選んで「向きを変える」を押してください。</p>`},
+ {id:'faq-grid',cat:'faq',t:'壁や設備が思った位置に置けない',k:'ずれる 合わない 半端 置けない 吸い付く 位置',b:`<p>グリッドの間隔に吸い付いているためです。グリッドを細かくする（100mm や 10mm）、${K('Alt')} を押しながら動かす、または「自由配置」をオンにしてください。</p>`},
+ {id:'faq-pc',cat:'faq',t:'別のパソコンで続きを描きたい',k:'別のパソコン 共有 送る 引き継ぎ 持ち出す 移す',b:`<p>「保存」で作った .json ファイルを、メールや共有フォルダで移し、そちらで「読込」してください。自動保存はそのパソコンのブラウザの中だけにあります。</p>`},
+ {id:'faq-blur',cat:'faq',t:'書き出した画像が小さい・粗い',k:'ぼやける 解像度 画質 小さい 粗い 大きく',b:`<p>書き出しの細かさは決まっています（455mm＝96ピクセル）。必要な部分だけを「範囲をドラッグで指定」で書き出すと、紙面に大きく載せやすくなります。</p>`},
+ // ---- ショートカット
+ {id:'keys',cat:'key',t:'ショートカット一覧',k:'ショートカット キー キーボード',b:`<table class="helpKeys">
+  <tr><td>${K('V')}</td><td>選択</td></tr><tr><td>${K('1')}〜${K('9')}</td><td>壁・消す・ドア・窓・部屋・設備・文字・移動・寸法</td></tr><tr><td>${K('0')}</td><td>矢印</td></tr>
+  <tr><td>${K('Ctrl+Z')} / ${K('Ctrl+Y')}</td><td>戻す／やり直す</td></tr><tr><td>${K('Ctrl+S')}</td><td>保存（${K('Shift')} で名前を付けて保存）</td></tr><tr><td>${K('Ctrl+O')}</td><td>読込</td></tr>
+  <tr><td>${K('Ctrl+D')}</td><td>複製</td></tr><tr><td>${K('Ctrl+C')} / ${K('Ctrl+V')}</td><td>コピー／貼り付け（文字・設備）</td></tr>
+  <tr><td>${K('R')} / ${K('M')}</td><td>設備の回転／左右反転</td></tr><tr><td>${K(']')} / ${K('[')}</td><td>前面へ／背面へ</td></tr>
+  <tr><td>${K('Delete')}</td><td>選んだものを削除</td></tr><tr><td>${K('Esc')}</td><td>選択を外す・やめる</td></tr>
+  <tr><td>${K('Shift')}</td><td>壁・寸法を縦横にまっすぐ</td></tr><tr><td>${K('Alt')}</td><td>押している間だけグリッドへの吸着を逆に</td></tr>
+  <tr><td>${K('Space')}＋ドラッグ</td><td>画面の移動</td></tr><tr><td>${K('F1')} / ${K('?')}</td><td>このヘルプ</td></tr></table>`},
+];
+// サンプル図面（保存形式のまま）。名前・説明・データ
+const SAMPLES = [{"name":"1K（約26㎡）","desc":"洋室9帖＋キッチン。3点ユニットバス・洗濯機置場・収納つき","data":{"v":2,"grid":455,"angle":"ortho","thick":"line","joMode":"module","dimUnit":"mm","fixStyle":"color","freePlace":false,"textSnap":false,"areaMode":"jo","walls":[{"x1":3640,"y1":3640,"x2":4615,"y2":3640,"o":null,"th":"thick"},{"x1":4615,"y1":3640,"x2":6305,"y2":3640,"o":{"t":"winfloor","f":2,"id":"xfq0ag"},"th":"thick"},{"x1":6305,"y1":3640,"x2":7280,"y2":3640,"o":null,"th":"thick"},{"x1":7280,"y1":3640,"x2":7280,"y2":5087,"o":null,"th":"thick"},{"x1":7280,"y1":5087,"x2":7280,"y2":6287,"o":{"t":"window","f":2,"id":"r9c8u2"},"th":"thick"},{"x1":7280,"y1":6287,"x2":7280,"y2":10920,"o":null,"th":"thick"},{"x1":3640,"y1":10920,"x2":4160,"y2":10920,"o":null,"th":"thick"},{"x1":4160,"y1":10920,"x2":4940,"y2":10920,"o":{"t":"door","f":2,"id":"spicbl"},"th":"thick"},{"x1":4940,"y1":10920,"x2":7280,"y2":10920,"o":null,"th":"thick"},{"x1":3640,"y1":3640,"x2":3640,"y2":10920,"o":null,"th":"thick"},{"x1":3640,"y1":7735,"x2":4160,"y2":7735,"o":null,"th":"normal"},{"x1":4160,"y1":7735,"x2":4940,"y2":7735,"o":{"t":"door","f":2,"id":"gzryud"},"th":"normal"},{"x1":4940,"y1":7735,"x2":7280,"y2":7735,"o":null,"th":"normal"},{"x1":5460,"y1":7735,"x2":5460,"y2":8750,"o":null,"th":"normal"},{"x1":5460,"y1":8750,"x2":5460,"y2":9450,"o":{"t":"fold","f":0,"id":"7ez5vl"},"th":"normal"},{"x1":5460,"y1":9450,"x2":5460,"y2":9555,"o":null,"th":"normal"},{"x1":5460,"y1":10010,"x2":5460,"y2":10920,"o":null,"th":"line"},{"x1":5460,"y1":9555,"x2":7280,"y2":9555,"o":null,"th":"normal"},{"x1":6370,"y1":9555,"x2":6370,"y2":9937,"o":null,"th":"normal"},{"x1":6370,"y1":9937,"x2":6370,"y2":10537,"o":{"t":"fold","f":0,"id":"uea3ob"},"th":"normal"},{"x1":6370,"y1":10537,"x2":6370,"y2":10920,"o":null,"th":"normal"},{"x1":3640,"y1":10010,"x2":5460,"y2":10010,"o":null,"th":"line"}],"texts":[],"fixtures":[{"type":"kitchen","v":"I","x":3715,"y":7890,"rot":1,"w":1800,"h":650},{"type":"bath","v":"sq","x":5510,"y":7790,"rot":0,"w":1200,"h":700},{"type":"toilet","v":"tank","x":6640,"y":8755,"rot":2,"w":400,"h":750},{"type":"washer","v":"place","x":5595,"y":9917,"rot":0,"w":640,"h":640},{"type":"bed","v":"S","x":6205,"y":3765,"rot":0,"w":970,"h":1950},{"type":"closet","v":"cl","x":5510,"y":7060,"rot":0,"w":1720,"h":600},{"type":"fridge","v":"place","x":3715,"y":9265,"rot":1,"w":650,"h":650},{"type":"north","v":"n","x":7840,"y":3840,"rot":0,"w":600,"h":600}],"rooms":[{"pt":[5460,5640],"name":"洋室","color":"#DCE9F7","area":"jo"},{"pt":[4550,8640],"name":"キッチン","color":"#F4E8C6","area":"jo"},{"pt":[6370,8640],"name":"浴室","color":"#D7EEF3","area":"none"},{"pt":[6825,10237],"name":"収納","color":"#E8E4EC","area":"none"},{"pt":[4550,10465],"name":"玄関","color":"#EDE7DF","area":"none"}],"dims":[{"x1":3640,"y1":2740,"x2":7280,"y2":2740},{"x1":2740,"y1":3640,"x2":2740,"y2":10920}],"arrows":[]}},{"name":"2LDK（約66㎡）","desc":"LDK18帖・洋室2室。浴室・洗面・WC・収納・廊下・玄関","data":{"v":2,"grid":455,"angle":"ortho","thick":"line","joMode":"module","dimUnit":"mm","fixStyle":"color","freePlace":true,"textSnap":false,"areaMode":"jo","walls":[{"x1":2730,"y1":2730,"x2":4615,"y2":2730,"o":null,"th":"thick"},{"x1":4615,"y1":2730,"x2":6305,"y2":2730,"o":{"t":"winfloor","f":2,"id":"ognsil"},"th":"thick"},{"x1":6305,"y1":2730,"x2":9100,"y2":2730,"o":null,"th":"thick"},{"x1":9100,"y1":2730,"x2":10790,"y2":2730,"o":{"t":"window","f":2,"id":"eohya6"},"th":"thick"},{"x1":10790,"y1":2730,"x2":11830,"y2":2730,"o":null,"th":"thick"},{"x1":11830,"y1":2730,"x2":11830,"y2":3250,"o":null,"th":"thick"},{"x1":11830,"y1":3250,"x2":11830,"y2":4940,"o":{"t":"window","f":2,"id":"u2m8sh"},"th":"thick"},{"x1":11830,"y1":4940,"x2":11830,"y2":7345,"o":null,"th":"thick"},{"x1":11830,"y1":7345,"x2":11830,"y2":9035,"o":{"t":"window","f":2,"id":"n8nnzz"},"th":"thick"},{"x1":11830,"y1":9035,"x2":11830,"y2":10010,"o":null,"th":"thick"},{"x1":2730,"y1":10010,"x2":8255,"y2":10010,"o":null,"th":"thick"},{"x1":8255,"y1":10010,"x2":9035,"y2":10010,"o":{"t":"door","f":2,"id":"w3juwc"},"th":"thick"},{"x1":9035,"y1":10010,"x2":11830,"y2":10010,"o":null,"th":"thick"},{"x1":2730,"y1":2730,"x2":2730,"y2":4160,"o":null,"th":"thick"},{"x1":2730,"y1":4160,"x2":2730,"y2":5850,"o":{"t":"window","f":0,"id":"witint"},"th":"thick"},{"x1":2730,"y1":5850,"x2":2730,"y2":8835,"o":null,"th":"thick"},{"x1":2730,"y1":8835,"x2":2730,"y2":9235,"o":{"t":"small","f":0,"id":"nd3a2a"},"th":"thick"},{"x1":2730,"y1":9235,"x2":2730,"y2":10010,"o":null,"th":"thick"},{"x1":2730,"y1":8190,"x2":5060,"y2":8190,"o":null,"th":"normal"},{"x1":5060,"y1":8190,"x2":5860,"y2":8190,"o":{"t":"slide1","f":0,"id":"9j61xp"},"th":"normal"},{"x1":5860,"y1":8190,"x2":6435,"y2":8190,"o":null,"th":"normal"},{"x1":6435,"y1":8190,"x2":7215,"y2":8190,"o":{"t":"door","f":0,"id":"io7wdy"},"th":"normal"},{"x1":7215,"y1":8190,"x2":8190,"y2":8190,"o":null,"th":"normal"},{"x1":8190,"y1":2730,"x2":8190,"y2":5980,"o":null,"th":"normal"},{"x1":8190,"y1":5980,"x2":8190,"y2":6760,"o":{"t":"door","f":0,"id":"qm8kxv"},"th":"normal"},{"x1":8190,"y1":6760,"x2":8190,"y2":8180,"o":null,"th":"normal"},{"x1":8190,"y1":8180,"x2":8190,"y2":8980,"o":{"t":"fold","f":0,"id":"6ixym7"},"th":"normal"},{"x1":8190,"y1":8980,"x2":8190,"y2":10010,"o":null,"th":"normal"},{"x1":8190,"y1":5915,"x2":8255,"y2":5915,"o":null,"th":"normal"},{"x1":8255,"y1":5915,"x2":9035,"y2":5915,"o":{"t":"door","f":0,"id":"tv9k9l"},"th":"normal"},{"x1":9035,"y1":5915,"x2":11830,"y2":5915,"o":null,"th":"normal"},{"x1":9100,"y1":5915,"x2":9100,"y2":6890,"o":null,"th":"normal"},{"x1":9100,"y1":6890,"x2":9100,"y2":7670,"o":{"t":"door","f":0,"id":"xj4jr6"},"th":"normal"},{"x1":9100,"y1":7670,"x2":9100,"y2":10010,"o":null,"th":"normal"},{"x1":4550,"y1":8190,"x2":4550,"y2":8700,"o":null,"th":"normal"},{"x1":4550,"y1":8700,"x2":4550,"y2":9500,"o":{"t":"fold","f":0,"id":"sawlry"},"th":"normal"},{"x1":4550,"y1":9500,"x2":4550,"y2":10010,"o":null,"th":"normal"},{"x1":6370,"y1":8190,"x2":6370,"y2":10010,"o":null,"th":"normal"},{"x1":7280,"y1":8190,"x2":7280,"y2":10010,"o":null,"th":"normal"},{"x1":8190,"y1":9100,"x2":9100,"y2":9100,"o":null,"th":"line"}],"texts":[],"fixtures":[{"type":"kitchen","v":"face","x":3355,"y":6180,"rot":2,"w":2550,"h":900},{"type":"table","v":"d4","x":4030,"y":3705,"rot":0,"w":1200,"h":1450},{"type":"sofa","v":"3p","x":6430,"y":4605,"rot":3,"w":1800,"h":850},{"type":"ubath","v":"side","x":2840,"y":8300,"rot":0,"w":1600,"h":1600},{"type":"wash","v":"single","x":4600,"y":9360,"rot":2,"w":750,"h":600},{"type":"washer","v":"pan","x":5630,"y":9320,"rot":2,"w":640,"h":640},{"type":"toilet","v":"tank","x":6625,"y":9210,"rot":2,"w":400,"h":750},{"type":"closet","v":"cl","x":8240,"y":3410,"rot":1,"w":1820,"h":600},{"type":"bed","v":"D","x":9730,"y":2815,"rot":0,"w":1400,"h":1950},{"type":"closet","v":"cl","x":9555,"y":9310,"rot":2,"w":1820,"h":600},{"type":"north","v":"n","x":12530,"y":2830,"rot":0,"w":600,"h":600}],"rooms":[{"pt":[5460.000038146973,4550.0000286102295],"name":"LDK","color":"#FBEFC9","area":"jo"},{"pt":[10010.0004196167,4329.999923706055],"name":"洋室","color":"#DCE9F7","area":"jo"},{"pt":[10465.000457763672,7729.999828338623],"name":"洋室","color":"#DCE9F7","area":"jo"},{"pt":[3639.999885559082,9100.000095367432],"name":"浴室","color":"#D7EEF3","area":"jo"},{"pt":[5460.000038146973,9100.000095367432],"name":"洗面","color":"#D7EEF3","area":"jo"},{"pt":[6825.000152587891,9100.000095367432],"name":"WC","color":"#D7EEF3","area":"jo"},{"pt":[7735.000228881836,9100.000095367432],"name":"収納","color":"#E8E4EC","area":"jo"},{"pt":[8645.000305175781,7729.999828338623],"name":"廊下","color":"#EDE7DF","area":"jo"},{"pt":[8645.000305175781,9555.000133514404],"name":"玄関","color":"#EDE7DF","area":"jo"}],"dims":[{"x1":2730,"y1":1830,"x2":11830,"y2":1830},{"x1":1830,"y1":2730,"x2":1830,"y2":10010}],"arrows":[]}},{"name":"戸建て（庭・駐車場つき）","desc":"2LDKに敷地・フェンス・塀・庭・駐車場・植栽・門扉・ウッドデッキ","data":{"v":2,"grid":455,"angle":"ortho","thick":"line","joMode":"module","dimUnit":"mm","fixStyle":"color","freePlace":true,"textSnap":false,"areaMode":"jo","walls":[{"x1":2730,"y1":2730,"x2":4615,"y2":2730,"o":null,"th":"thick"},{"x1":4615,"y1":2730,"x2":6305,"y2":2730,"o":{"t":"winfloor","f":2,"id":"ognsil"},"th":"thick"},{"x1":6305,"y1":2730,"x2":9100,"y2":2730,"o":null,"th":"thick"},{"x1":9100,"y1":2730,"x2":10790,"y2":2730,"o":{"t":"window","f":2,"id":"eohya6"},"th":"thick"},{"x1":10790,"y1":2730,"x2":11830,"y2":2730,"o":null,"th":"thick"},{"x1":11830,"y1":910,"x2":11830,"y2":2730,"o":null,"th":"line"},{"x1":11830,"y1":2730,"x2":11830,"y2":3250,"o":null,"th":"thick"},{"x1":11830,"y1":3250,"x2":11830,"y2":4940,"o":{"t":"window","f":2,"id":"u2m8sh"},"th":"thick"},{"x1":11830,"y1":4940,"x2":11830,"y2":7345,"o":null,"th":"thick"},{"x1":11830,"y1":7345,"x2":11830,"y2":9035,"o":{"t":"window","f":2,"id":"n8nnzz"},"th":"thick"},{"x1":11830,"y1":9035,"x2":11830,"y2":10010,"o":null,"th":"thick"},{"x1":11830,"y1":10010,"x2":11830,"y2":12740,"o":null,"th":"line"},{"x1":2730,"y1":10010,"x2":8255,"y2":10010,"o":null,"th":"thick"},{"x1":8255,"y1":10010,"x2":9035,"y2":10010,"o":{"t":"door","f":2,"id":"w3juwc"},"th":"thick"},{"x1":9035,"y1":10010,"x2":11830,"y2":10010,"o":null,"th":"thick"},{"x1":2730,"y1":2730,"x2":2730,"y2":4160,"o":null,"th":"thick"},{"x1":2730,"y1":4160,"x2":2730,"y2":5850,"o":{"t":"window","f":0,"id":"witint"},"th":"thick"},{"x1":2730,"y1":5850,"x2":2730,"y2":8835,"o":null,"th":"thick"},{"x1":2730,"y1":8835,"x2":2730,"y2":9235,"o":{"t":"small","f":0,"id":"nd3a2a"},"th":"thick"},{"x1":2730,"y1":9235,"x2":2730,"y2":10010,"o":null,"th":"thick"},{"x1":2730,"y1":8190,"x2":5060,"y2":8190,"o":null,"th":"normal"},{"x1":5060,"y1":8190,"x2":5860,"y2":8190,"o":{"t":"slide1","f":0,"id":"9j61xp"},"th":"normal"},{"x1":5860,"y1":8190,"x2":6435,"y2":8190,"o":null,"th":"normal"},{"x1":6435,"y1":8190,"x2":7215,"y2":8190,"o":{"t":"door","f":0,"id":"io7wdy"},"th":"normal"},{"x1":7215,"y1":8190,"x2":8190,"y2":8190,"o":null,"th":"normal"},{"x1":8190,"y1":2730,"x2":8190,"y2":5980,"o":null,"th":"normal"},{"x1":8190,"y1":5980,"x2":8190,"y2":6760,"o":{"t":"door","f":0,"id":"qm8kxv"},"th":"normal"},{"x1":8190,"y1":6760,"x2":8190,"y2":8180,"o":null,"th":"normal"},{"x1":8190,"y1":8180,"x2":8190,"y2":8980,"o":{"t":"fold","f":0,"id":"6ixym7"},"th":"normal"},{"x1":8190,"y1":8980,"x2":8190,"y2":10010,"o":null,"th":"normal"},{"x1":8190,"y1":5915,"x2":8255,"y2":5915,"o":null,"th":"normal"},{"x1":8255,"y1":5915,"x2":9035,"y2":5915,"o":{"t":"door","f":0,"id":"tv9k9l"},"th":"normal"},{"x1":9035,"y1":5915,"x2":11830,"y2":5915,"o":null,"th":"normal"},{"x1":9100,"y1":5915,"x2":9100,"y2":6890,"o":null,"th":"normal"},{"x1":9100,"y1":6890,"x2":9100,"y2":7670,"o":{"t":"door","f":0,"id":"xj4jr6"},"th":"normal"},{"x1":9100,"y1":7670,"x2":9100,"y2":10010,"o":null,"th":"normal"},{"x1":4550,"y1":8190,"x2":4550,"y2":8700,"o":null,"th":"normal"},{"x1":4550,"y1":8700,"x2":4550,"y2":9500,"o":{"t":"fold","f":0,"id":"sawlry"},"th":"normal"},{"x1":4550,"y1":9500,"x2":4550,"y2":10010,"o":null,"th":"normal"},{"x1":6370,"y1":8190,"x2":6370,"y2":10010,"o":null,"th":"normal"},{"x1":7280,"y1":8190,"x2":7280,"y2":10010,"o":null,"th":"normal"},{"x1":8190,"y1":9100,"x2":9100,"y2":9100,"o":null,"th":"line"},{"x1":910,"y1":910,"x2":15925,"y2":910,"o":null,"th":"fence"},{"x1":15925,"y1":910,"x2":15925,"y2":12740,"o":null,"th":"site"},{"x1":910,"y1":12740,"x2":15925,"y2":12740,"o":null,"th":"site"},{"x1":910,"y1":910,"x2":910,"y2":12740,"o":null,"th":"block"}],"texts":[],"fixtures":[{"type":"kitchen","v":"face","x":3355,"y":6180,"rot":2,"w":2550,"h":900},{"type":"table","v":"d4","x":4030,"y":3705,"rot":0,"w":1200,"h":1450},{"type":"sofa","v":"3p","x":6430,"y":4605,"rot":3,"w":1800,"h":850},{"type":"ubath","v":"side","x":2840,"y":8300,"rot":0,"w":1600,"h":1600},{"type":"wash","v":"single","x":4600,"y":9360,"rot":2,"w":750,"h":600},{"type":"washer","v":"pan","x":5630,"y":9320,"rot":2,"w":640,"h":640},{"type":"toilet","v":"tank","x":6625,"y":9210,"rot":2,"w":400,"h":750},{"type":"closet","v":"cl","x":8240,"y":3410,"rot":1,"w":1820,"h":600},{"type":"bed","v":"D","x":9730,"y":2815,"rot":0,"w":1400,"h":1950},{"type":"closet","v":"cl","x":9555,"y":9310,"rot":2,"w":1820,"h":600},{"type":"parking","v":"car","x":12630,"y":7530,"rot":2,"w":2500,"h":5000},{"type":"deck","v":"wood","x":4095,"y":910,"rot":0,"w":2730,"h":1820},{"type":"plant","v":"tree","x":1230,"y":10430,"rot":0,"w":2000,"h":2000},{"type":"plant","v":"shrub","x":1370,"y":3280,"rot":0,"w":900,"h":900},{"type":"plant","v":"shrub","x":1370,"y":5180,"rot":0,"w":900,"h":900},{"type":"plant","v":"shrub","x":1370,"y":7080,"rot":0,"w":900,"h":900},{"type":"gate","v":"double","x":7845,"y":11940,"rot":0,"w":1600,"h":800},{"type":"shed","v":"std","x":12980,"y":1280,"rot":0,"w":1800,"h":900},{"type":"north","v":"n","x":16630,"y":1130,"rot":0,"w":600,"h":600}],"rooms":[{"pt":[5460.000038146973,4550.0000286102295],"name":"LDK","color":"#FBEFC9","area":"jo"},{"pt":[10010.0004196167,4329.999923706055],"name":"洋室","color":"#DCE9F7","area":"jo"},{"pt":[10465.000457763672,7729.999828338623],"name":"洋室","color":"#DCE9F7","area":"jo"},{"pt":[3639.999885559082,9100.000095367432],"name":"浴室","color":"#D7EEF3","area":"jo"},{"pt":[5460.000038146973,9100.000095367432],"name":"洗面","color":"#D7EEF3","area":"jo"},{"pt":[6825.000152587891,9100.000095367432],"name":"WC","color":"#D7EEF3","area":"jo"},{"pt":[7735.000228881836,9100.000095367432],"name":"収納","color":"#E8E4EC","area":"jo"},{"pt":[8645.000305175781,7729.999828338623],"name":"廊下","color":"#EDE7DF","area":"jo"},{"pt":[8645.000305175781,9555.000133514404],"name":"玄関","color":"#EDE7DF","area":"jo"},{"pt":[1830.0001089913521,6730.000096881201],"name":"庭","color":"#CFE3B4","area":"none"},{"pt":[13880.000678168404,5730.000000000001],"name":"駐車場","color":"#DADDE1","area":"none"}],"dims":[{"x1":2730,"y1":455,"x2":11830,"y2":455},{"x1":455,"y1":2730,"x2":455,"y2":10010}],"arrows":[]}}];
+const helpNorm = s => String(s).normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s+/g, ' ');
+const helpPlain = h => h.replace(/<[^>]+>/g, ' ');
+let helpCat = 'start';
+// 同じ意味の言葉：探す語にこれらのどれかが入っていれば、右の語でも探す（ひらがなの読み・言い換え）
+const HELP_SYN = [['消す','けす','削除','さくじょ','消去','消し'],['帖','畳','じょう','たたみ'],['浴室','風呂','ふろ','おふろ','バス','ユニットバス'],['トイレ','wc','便所','便器'],
+  ['保存','ほぞん','セーブ','残す','のこす'],['読込','開く','ひらく','よみこみ','続き'],['戻す','もどす','取り消し','とりけし','元に戻す','間違','まちがえ','アンドゥ'],['書き出し','かきだし','印刷','いんさつ','画像','がぞう','出力','jpeg','jpg','エクスポート'],
+  ['㎡','m2','平米','へいべい','平方メートル'],['坪','つぼ'],['面積','めんせき','広さ','ひろさ'],['窓','まど'],['ドア','扉','とびら','戸','建具'],['階段','かいだん'],['文字','もじ','テキスト'],['色','いろ','カラー','塗り'],
+  ['部屋','へや','室'],['庭','にわ','外構','がいこう'],['車','くるま','駐車'],['方位','ほうい','北','きた'],['寸法','すんぽう','長さ','ながさ'],['拡大','かくだい','ズーム'],['縮小','しゅくしょう'],
+  ['動かす','うごかす','移動','いどう','ずらす'],['回転','かいてん','回す','まわす'],['大きさ','おおきさ','サイズ','さいず'],['壁','かべ'],['向き','むき','方向','逆','反対'],['複製','ふくせい','コピー','こぴー'],['選択','せんたく','選ぶ','えらぶ'],
+  ['スマホ','携帯','iphone','android','タブレット','ipad'],['グリッド','マス','目盛','吸着','スナップ'],['白紙','新規','しんき','最初から','クリア']].map(g => g.map(helpNorm));
+function helpAlts(w) { const out = new Set([w]); for (const g of HELP_SYN) if (g.some(x => x === w || (w.length >= 2 && x.length >= 2 && (w.includes(x) || x.includes(w))))) g.forEach(x => out.add(x)); return [...out]; }
+function helpSearch(q) {
+  const words = helpNorm(q).trim().split(' ').filter(Boolean); if (!words.length) return null;
+  const out = [];
+  for (const a of HELP) { const t = helpNorm(a.t), k = helpNorm(a.k), b = helpNorm(helpPlain(a.b)); let score = 0, ok = true;
+    for (const w of words) { let s = 0; for (const x of helpAlts(w)) { const e = x === w ? 1 : 0.8; s = Math.max(s, ((t.includes(x) ? 6 : 0) + (k.includes(x) ? 3 : 0) + (b.includes(x) ? 1 : 0)) * e); } if (!s) { ok = false; break; } score += s; }
+    if (ok) out.push([score, a]); }
+  return out.sort((x, y) => y[0] - x[0]).map(x => x[1]); }
+function helpEsc(s) { return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function renderHelp(openId) {
+  const q = $('#helpQ').value, hits = helpSearch(q), list = $('#helpList');
+  $$('#helpCats button').forEach(b => b.classList.toggle('on', !hits && b.dataset.c === helpCat));
+  const items = hits || HELP.filter(a => a.cat === helpCat);
+  list.innerHTML = '';
+  if (hits) { const p = document.createElement('p'); p.className = 'helpCount'; p.textContent = hits.length ? '「' + q.trim() + '」の検索結果：' + hits.length + ' 件' : ''; list.appendChild(p); }
+  if (hits && !hits.length) { const p = document.createElement('div'); p.className = 'helpNone';
+    p.innerHTML = '見つかりませんでした。別の言い方（例：「消す」「向き」「保存」「帖」）で探すか、下の分類から選んでください。'; list.appendChild(p); }
+  items.forEach((a, i) => { const d = document.createElement('details'); d.className = 'helpItem'; d.dataset.id = a.id;
+    if (a.id === openId || (hits && hits.length <= 3) || (!hits && items.length === 1) || (hits && i === 0)) d.open = true;
+    const cat = (HELP_CATS.find(c => c[0] === a.cat) || [,''])[1];
+    d.innerHTML = '<summary>' + helpEsc(a.t) + (hits ? '<span class="helpTag">' + cat + '</span>' : '') + '</summary><div class="helpBody">' + a.b + '</div>';
+    if (a.tool) { const b = document.createElement('button'); b.className = 'helpUse'; b.textContent = 'このツールを使う'; b.onclick = () => { closeHelp(); setTool(a.tool); }; d.querySelector('.helpBody').appendChild(b); }
+    const sm = d.querySelector('.helpSamples'); if (sm) fillSamples(sm);
+    list.appendChild(d); });
+  if (openId) { const el = list.querySelector('[data-id="' + openId + '"]'); if (el) el.scrollIntoView({block:'nearest'}); }
+}
+function fillSamples(el) { el.innerHTML = '';
+  for (const s of SAMPLES) { const b = document.createElement('button'); b.className = 'helpSample'; b.innerHTML = '<b>' + helpEsc(s.name) + '</b><small>' + helpEsc(s.desc) + '</small>';
+    b.onclick = () => { const empty = !state.walls.length && !state.fixtures.length && !state.texts.length;
+      if (!empty && !confirm('今の図面はサンプルに置き換わります（Ctrl+Z で戻せます）。開きますか？')) return;
+      applyDoc(JSON.parse(JSON.stringify(s.data))); applySettings(s.data); syncPanels(); fileCur = {handle:null, name:null, saved:null}; updateFileLabel(); commit(); closeHelp(); fitView(); setTool('select'); setStatus('サンプル「' + s.name + '」を開きました。自由に触ってみてください'); };
+    el.appendChild(b); } }
+function openHelp(id) { const w = $('#helpWrap'); w.classList.add('on'); if (id) { $('#helpQ').value = ''; const a = HELP.find(x => x.id === id); if (a) helpCat = a.cat; }
+  renderHelp(id); setTimeout(() => { if (!matchMedia('(pointer:coarse)').matches) $('#helpQ').focus(); }, 30); }
+function closeHelp() { $('#helpWrap').classList.remove('on'); $('#helpIntro').style.display = 'none'; try { localStorage.setItem('madori-help-seen', '1'); } catch (e) {} }
+const helpOpen = () => $('#helpWrap').classList.contains('on');
+(() => { const cats = $('#helpCats'); for (const [c, n] of HELP_CATS) { const b = document.createElement('button'); b.textContent = n; b.dataset.c = c; b.onclick = () => { helpCat = c; $('#helpQ').value = ''; renderHelp(); }; cats.appendChild(b); }
+  $('#helpQ').oninput = () => renderHelp(); $('#helpQ').onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); if ($('#helpQ').value) { $('#helpQ').value = ''; renderHelp(); } else closeHelp(); } };
+  $('#helpBtn').onclick = () => helpOpen() ? closeHelp() : openHelp(); $('#helpClose').onclick = closeHelp; $('#helpBack').onclick = closeHelp;
+  $('#helpVer').textContent = 'バージョン ' + APP_VERSION;
+  $('#helpStart').onclick = () => openHelp('quick'); $('#helpSampleLink').onclick = () => openHelp('samples');
+  // ヘルプを開くキー：F1 と ?（入力欄の外）。ヘルプを開いている間の Esc は閉じる
+  window.addEventListener('keydown', e => {
+    if (e.key === 'F1') { e.preventDefault(); helpOpen() ? closeHelp() : openHelp(); return; }
+    if (helpOpen() && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeHelp(); return; }
+    if (e.key === '?' && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); e.stopImmediatePropagation(); openHelp(); return; }
+    if (helpOpen() && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey && (e.key.length === 1 || e.key === 'Delete' || e.key === 'Backspace')) e.stopImmediatePropagation();
+  }, true);
+})();
+
 // ===== 起動 =====
 // オフライン対応：Web サイトとして開いたとき（http/https）だけ sw.js を登録する。ファイルを直接開いた場合や、埋め込み表示で登録できない場合は何もしない
 if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} }
@@ -2122,6 +2367,8 @@ syncPanels();
 window.addEventListener('resize',resize);
 if(window.ResizeObserver) new ResizeObserver(()=>{ const fit=W===0||H===0; resize(); if(fit) fitView(); }).observe(stage);   // 非表示タブで開かれた場合など、後から大きさが決まったときに追従
 resize(); fitView(); setTool('wall');
+// 初めて開いたとき（図面が空で、まだヘルプを閉じたことがない）は「5分で1枚描く」を開いて案内する
+{ let seen=false; try{ seen=localStorage.getItem('madori-help-seen')==='1'; }catch(e){} if(!seen&&!state.walls.length&&!state.fixtures.length){ openHelp('quick'); $('#helpIntro').style.display=''; } }
 </script>
 </body>
 </html>
