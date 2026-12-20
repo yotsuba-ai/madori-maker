@@ -94,6 +94,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 kbd{font:11px ui-monospace,monospace;background:#F0F2F5;border:1px solid var(--line);border-radius:3px;padding:0 4px;color:var(--muted)}
 #gridBox .chips{margin:6px 0}
 #underBox .chips{margin:6px 0}
+input.bad{border-color:#D2232A;background:#FFF2F2}
 #underBox button.wide{width:100%;padding:9px}
 #underBox h3{margin:12px 0 4px}
 .mOnly{display:none}
@@ -453,6 +454,8 @@ kbd{font:11px ui-monospace,monospace;background:#F0F2F5;border:1px solid var(--l
         <label class="row">面積の表示
           <select id="roomArea"><option value="jo">帖</option><option value="m2">㎡</option><option value="both">両方</option><option value="none">なし</option></select>
         </label>
+        <label class="row">帖数（手入力） <span><input type="text" id="roomJo" inputmode="decimal" placeholder="自動" style="width:5em"> 帖</span></label>
+        <p class="hint" id="roomJoHint"></p>
         <p class="hint" id="roomM2"></p>
         <div class="stack"><button id="roomAddArea">ほかの部屋も選んで面積を合計</button><button id="roomDel" class="danger">この部屋の設定を消す</button></div>
       </div>
@@ -1315,10 +1318,11 @@ function finishRoomDraft(){ const d=roomDraft; roomDraft=null; if(!(d&&addManual
 function regionAt(pt){ if(!regions) return -1; let best=null; for(const r of regions){ if(!r.bb){ let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity; for(const [x,y] of r.poly){ if(x<x1)x1=x; if(x>x2)x2=x; if(y<y1)y1=y; if(y>y2)y2=y; } r.bb=[x1,y1,x2,y2]; }
   if(pt[0]<r.bb[0]||pt[0]>r.bb[2]||pt[1]<r.bb[1]||pt[1]>r.bb[3]) continue; if((!best||r.area<best.area)&&inRegion(pt,r)) best=r; } return best?best.id:-1; }
 function regionPath(r,S){ const p=new Path2D(); const ring=poly=>{ poly.forEach(([x,y],i)=>{ const [sx,sy]=S(x,y); i?p.lineTo(sx,sy):p.moveTo(sx,sy); }); p.closePath(); }; ring(r.poly); r.holes.forEach(ring); return p; }
-function areaText(areaMm2,mode){
+// joOv：部屋に手で入れた帖数（文字列のまま。"5.0" なら 5.0帖と出す）。帖の表示にだけ使い、㎡ は壁の形から計算する
+function areaText(areaMm2,mode,joOv){
   const m2=areaMm2/1e6;
   const jo=state.joMode==='module'?m2/JO_MODULE_M2:m2/JO_M2;
-  const j=jo.toFixed(1).replace(/\.0$/,'')+'帖', m=m2.toFixed(2)+'㎡';
+  const j=(joOv?joOv:jo.toFixed(1).replace(/\.0$/,''))+'帖', m=m2.toFixed(2)+'㎡';
   return mode==='jo'?j:mode==='m2'?m:mode==='both'?j+'（'+m+'）':'';
 }
 
@@ -1473,7 +1477,7 @@ function drawScene(c,z,ox,oy,opt){
   FS=fixStyleFor(z); for(const a of state.arrows) drawArrowLine(c,z,ox,oy,a.pts);
   // 部屋ラベル
   c.textAlign='center'; c.textBaseline='middle'; c.fillStyle='#1B2433';
-  for(const r of shapes){ const p=r.props; const [sx,sy]=S(r.cx,r.cy); const at=areaText(r.area,p.area||'jo');
+  for(const r of shapes){ const p=r.props; const [sx,sy]=S(r.cx,r.cy); const at=areaText(r.area,p.area||'jo',p.jo);
     const fs=Math.min(z*MOD*0.85, Math.sqrt(r.area)*z*0.28); const name=p.name||'';
     if(name){c.font=`600 ${fs}px ${FONT}`; c.fillText(name,sx,sy-(at?fs*0.45:0));}
     if(at){c.font=`${fs*0.8}px ${FONT}`; c.fillText(at,sx,sy+(name?fs*0.6:0));}
@@ -2198,10 +2202,19 @@ function selectRoomAt(w){ const ms=shapeAt(w); if(ms&&ms.manual){ selRoom=ms.pro
 function updateRoomPanel(){ $('#roomDraftBox').style.display=roomDraft?'':'none'; const on=!!selRoom; $('#roomNone').style.display=on?'none':''; $('#roomSel').style.display=on&&(tool==='room'||tool==='select')?'':'none'; if(!on) return;
   { const r=shapeOf(selRoom); $('#roomM2').textContent=r?'面積 '+m2Tsubo(r.area)+'・'+areaText(r.area,'jo')+(r.manual?'（手で作った部屋）':''):''; }
   $('#roomAddArea').style.display=tool==='select'?'':'none';
+  { const r=shapeOf(selRoom), auto=r?areaText(r.area,'jo'):'';
+    if(document.activeElement!==$('#roomJo')) $('#roomJo').value=selRoom.jo||''; $('#roomJo').classList.remove('bad');
+    $('#roomJoHint').textContent=(selRoom.jo?'手で入れた帖数を表示しています（計算では '+auto+'）。空欄にすると自動に戻ります。':'空欄なら壁の形から自動で計算します（いまは '+auto+'）。入れた数字をそのまま表示します（5.0 と入れると「5.0帖」）。')+((selRoom.area||'jo')==='m2'||(selRoom.area||'jo')==='none'?' 面積の表示が「帖」か「両方」のときに出ます。':''); }
   $('#roomName').value=selRoom.name||''; $('#roomArea').value=selRoom.area||'jo'; $$('#swatches button, #swatchesExt button').forEach(b=>b.classList.toggle('on',(b.dataset.c||null)===(selRoom.color||null))); if(selRoom.color) $('#roomColorPick').value=selRoom.color; }
 $('#roomName').oninput=e=>{ if(selRoom){selRoom.name=e.target.value; render();} };
 $('#roomName').onchange=()=>{ if(selRoom) commit(); };
-$('#roomArea').onchange=e=>{ if(selRoom){selRoom.area=e.target.value; commit();} };
+$('#roomArea').onchange=e=>{ if(selRoom){selRoom.area=e.target.value; commit(); updateRoomPanel();} };
+// 帖数の手入力：全角数字・「帖」「畳」付きも受け付け、正の数だけを文字列のまま持つ（空欄で自動に戻す）
+function parseJo(v){ v=String(v||'').normalize('NFKC').replace(/\s|帖|畳|じょう/g,''); if(v==='') return ''; return /^\d{1,3}(\.\d{1,2})?$/.test(v)&&+v>0?v.replace(/^0+(?=\d)/,''):null; }
+$('#roomJo').onchange=e=>{ if(!selRoom) return; const v=parseJo(e.target.value);
+  if(v===null){ e.target.classList.add('bad'); setStatus('帖数は 5.2 や 13.1 のように数字で入れてください（空欄で自動に戻ります）'); return; }
+  e.target.classList.remove('bad'); if((selRoom.jo||'')===v){ e.target.value=v; return; } if(v) selRoom.jo=v; else delete selRoom.jo; e.target.value=v; commit(); updateRoomPanel(); e.target.blur(); };
+$('#roomJo').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); e.target.dispatchEvent(new Event('change')); } };
 // 面積の表示を全部の部屋へまとめて当てる。これから作る部屋の既定にもなる
 $$('#areaAllSeg button').forEach(b=>b.onclick=()=>{ state.areaMode=b.dataset.a; for(const r of state.rooms) r.area=state.areaMode; $$('#areaAllSeg button').forEach(x=>x.classList.toggle('on',x===b)); commit(); updatePanels(); });
 $('#roomColorPick').oninput=e=>{ if(selRoom){selRoom.color=e.target.value; updateRoomPanel(); render();} };
@@ -2572,6 +2585,10 @@ const HELP = [
  {id:'jo',cat:'room',tool:'room',t:'帖数・㎡の表示と換算',k:'帖 畳 じょう 面積 ㎡ 平米 換算 広さ 表示 1.62',b:`<ul><li>部屋ツールの「面積の表示（全部の部屋）」で、帖／㎡／両方／なしを一度に切り替えます。1部屋だけ変えるときは、その部屋を選んで「面積の表示」を変えます。</li>
   <li>「帖の換算」は 910×1820mm＝1帖 か 1.62㎡＝1帖。不動産の広告では 1帖あたり 1.62㎡以上で数える決まりで、どちらもその範囲に収まります。</li>
   <li>面積は<b>壁の中心線</b>で囲んだ広さ（壁芯）で計算しています。</li></ul>`},
+ {id:'joManual',cat:'room',tool:'room',t:'帖数を手で入れる（元の図の表記に合わせる）',k:'帖数 手入力 手で 入力 変更 直す 合わせる 表記 元の図 5.0 小数 上書き じょうすう',b:`<ol><li>部屋ツール（または選択ツール）で部屋を選ぶ。</li>
+  <li>欄の「帖数（手入力）」に数字を入れて Enter（例：<b>5.2</b>）。入れたとおりに表示するので、<b>5.0</b> と入れれば「5.0帖」と出ます。</li>
+  <li>空欄にすると、壁の形からの自動計算に戻ります。</li></ol>
+  <p>元の間取り図の帖数は内法（壁の内側）で測ったものが多く、壁の中心で計算する自動の値と少しずれることがあります。そのときに使います。手で入れた数字は帖の表示にだけ使い、㎡の表示や面積の合計は自動の計算のままです。壁を描き直しても、その部屋に付いたまま残ります。</p>`},
  {id:'area',cat:'room',tool:'select',t:'面積を合計する（㎡・坪）',k:'合計 面積 坪 足す 延床 専有面積 つぼ',b:`<ul><li>選択ツールで、${K('Shift')}（または ${K('Ctrl')}）を押しながら部屋をクリックしていくと、選んだ部屋の合計が㎡と坪で出ます。</li>
   <li>スマホは、部屋を選んで「ほかの部屋も選んで面積を合計」を押し、タップで足していきます。</li>
   <li>何もない所からドラッグして囲んでも、丸ごと入った部屋が合計されます。</li></ul>`},
@@ -2649,7 +2666,7 @@ const helpNorm = s => String(s).normalize('NFKC').toLowerCase().replace(/[\u30a1
 const helpPlain = h => h.replace(/<[^>]+>/g, ' ');
 let helpCat = 'start';
 // 同じ意味の言葉：探す語にこれらのどれかが入っていれば、右の語でも探す（ひらがなの読み・言い換え）
-const HELP_SYN = [['下絵','したえ','トレース','なぞる','取り込','とりこみ','マイソク','チラシ','スキャン','写真','しゃしん'],['自動','じどう','読み取','よみとり','認識','にんしき','変換'],['縮尺','しゅくしゃく','スケール','実寸'],['消す','けす','削除','さくじょ','消去','消し'],['帖','畳','じょう','たたみ'],['浴室','風呂','ふろ','おふろ','バス','ユニットバス'],['トイレ','wc','便所','便器'],
+const HELP_SYN = [['下絵','したえ','トレース','なぞる','取り込','とりこみ','マイソク','チラシ','スキャン','写真','しゃしん'],['自動','じどう','読み取','よみとり','認識','にんしき','変換'],['縮尺','しゅくしゃく','スケール','実寸'],['消す','けす','削除','さくじょ','消去','消し'],['帖','畳','じょう','たたみ','帖数','じょうすう'],['浴室','風呂','ふろ','おふろ','バス','ユニットバス'],['トイレ','wc','便所','便器'],
   ['保存','ほぞん','セーブ','残す','のこす'],['読込','開く','ひらく','よみこみ','続き'],['戻す','もどす','取り消し','とりけし','元に戻す','間違','まちがえ','アンドゥ'],['書き出し','かきだし','印刷','いんさつ','画像','がぞう','出力','jpeg','jpg','エクスポート'],
   ['㎡','m2','平米','へいべい','平方メートル'],['坪','つぼ'],['面積','めんせき','広さ','ひろさ'],['窓','まど'],['ドア','扉','とびら','戸','建具'],['階段','かいだん'],['文字','もじ','テキスト'],['色','いろ','カラー','塗り'],
   ['部屋','へや','室'],['庭','にわ','外構','がいこう'],['車','くるま','駐車'],['方位','ほうい','北','きた'],['寸法','すんぽう','長さ','ながさ'],['拡大','かくだい','ズーム'],['縮小','しゅくしょう'],
