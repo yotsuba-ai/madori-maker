@@ -1619,6 +1619,7 @@ function dragRange(d,w){ const L=d.L; const end=alongSnap(L,along(L,w));
   return d.moved?{L,from:Math.min(d.s0,end),to:Math.max(d.s0,end)}:{L,from:d.a0,to:d.a0+state.grid}; }
 
 const UL_CONTRAST=40;   // 弧の線とみなす、まわりとの明るさの差
+const UL_SAT=16;         // 壁の色を探すとき、これより色みの強い画素（木目・家具の写真など）は除く
 const UL_INNER=0.5;      // 扉の軌跡の内側に線がある割合の上限（部屋名の文字が入ることがあるので甘めに）
 // ===== 下絵の自動読み取り（画像の px 座標で処理する。外部には何も送らない） =====
 function ulOtsu(g){ const h=new Float64Array(256); for(let i=0;i<g.length;i++) h[g[i]]++; const n=g.length; let sum=0; for(let i=0;i<256;i++) sum+=i*h[i];
@@ -1638,10 +1639,17 @@ function ulLink(items,ctol,gap,minLen){ items.sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
   for(const it of items){ if(cur&&it[1]-cur.c<=ctol){ cur.items.push(it); cur.sw+=1; cur.sc+=it[1]; cur.c=cur.sc/cur.sw; } else { cur={items:[it],sw:1,sc:it[1],c:it[1]}; groups.push(cur); } }
   const segs=[];
   for(const g of groups){ const its=g.items.sort((a,b)=>a[0]-b[0]); let s=null;
-    const flush=()=>{ if(s&&s.b-s.a+1>=minLen) segs.push({a:s.a,b:s.b+1,c:s.sc/s.n,t:s.st/s.n,n:s.n}); };
-    for(const it of its){ if(s&&it[0]<=s.b+gap+1){ if(it[0]>s.b) s.b=it[0]; s.sc+=it[1]; s.st+=it[2]; s.n++; } else { flush(); s={a:it[0],b:it[0],sc:it[1],st:it[2],n:1}; } }
+    const flush=()=>{ if(s&&s.b-s.a+1>=minLen) segs.push({a:s.a,b:s.b+1,c:s.sc/s.n,t:s.st/s.n,n:s.n,its:s.its}); };
+    for(const it of its){ if(s&&it[0]<=s.b+gap+1){ if(it[0]>s.b) s.b=it[0]; s.sc+=it[1]; s.st+=it[2]; s.n++; s.its.push(it); } else { flush(); s={a:it[0],b:it[0],sc:it[1],st:it[2],n:1,its:[it]}; } }
     flush(); }
   return segs; }
+// 1 本につないだ帯を、太さが変わる所で区切り、細い部分（扉の敷居・窓の枠）を除く。中心は太さがそろう部分の中央値で取り直す
+function ulSplitThin(segs,tw,wl){ const out=[], md=v=>{ v.sort((a,b)=>a-b); return v[v.length>>1]; };
+  for(const q of segs){ const base=md(q.its.map(i=>i[2])), ref=[...q.its.map(i=>i[2])].sort((a,b)=>a-b)[Math.floor(q.its.length*0.8)], lim=Math.max(base*0.5,ref*0.68), th=new Map(); for(const i of q.its) th.set(i[0],i);
+    let run=null, thin=0; const flush=()=>{ if(run&&run.b-run.a+1>=wl) out.push({a:run.a,b:run.b+1,c:md(run.its.map(i=>i[1])),t:md(run.its.map(i=>i[2])),n:run.its.length}); run=null; };
+    for(let a=q.a;a<q.b;a++){ const i=th.get(a); if(i&&i[2]>=lim){ if(!run) run={a,b:a,its:[]}; run.b=a; run.its.push(i); thin=0; } else if(run&&i&&++thin>tw*1.2) { flush(); thin=0; } }
+    flush(); }
+  return out; }
 // 塗りつぶしの四角（柱）
 function ulPillars(m,hr,vr,w,h,big,tw,g,Tp){ const seen=new Uint8Array(w*h), out=[], st=[];
   for(let i=0;i<w*h;i++){ if(seen[i]||!m[i]||hr[i]<big||vr[i]<big) continue;
@@ -1658,7 +1666,9 @@ function ulPillars(m,hr,vr,w,h,big,tw,g,Tp){ const seen=new Uint8Array(w*h), out
 // メイン：gray（0〜255、白背景）から壁・柱・開口候補を求める
 function ulAnalyze(g,w,h,opt={}){
   const N=w*h, ot=ulOtsu(g); const T=opt.T||Math.max(50,Math.min(160,Math.round(ot*0.75)));
-  const m=new Uint8Array(N); for(let i=0;i<N;i++) m[i]=g[i]<T?1:0;
+  const m=new Uint8Array(N), tone=opt.tone||0, sat=opt.sat;
+  if(tone) for(let i=0;i<N;i++) m[i]=(g[i]>=tone-50&&g[i]<=tone+22&&!(sat&&sat[i]>UL_SAT))?1:0;   // 壁の色の画素だけ（黒い線・家具の写真・色の付いた塗りは入れない）
+  else for(let i=0;i<N;i++) m[i]=g[i]<T?1:0;
   const {hr,vr}=ulRuns(m,w,h);
   const Lbig=Math.max(12,Math.round(Math.max(w,h)/60));
   // 太さのヒストグラム（長い線の、直交方向の太さ）
@@ -1674,10 +1684,13 @@ function ulAnalyze(g,w,h,opt={}){
   let tw=tmin; for(let t=tmin;t<=tcap;t++) if(hist[t]*t>hist[tw]*tw) tw=t;
   let tmaxW=tw; for(let t=tw;t<=tcap;t++) if(hist[t]>=Math.max(3,hist[tw]*0.08)) tmaxW=t;
   const thi=Math.max(tmaxW+2,Math.round(tmaxW*1.4)); if(!opt.tmin) tmin=Math.max(tmin,Math.round(tw*0.4));
-  const minLen=Math.max(Math.round(tw*2.5),8), ctol=Math.max(1.5,tw*0.45), gap=Math.max(2,Math.round(tmin*0.8));
-  const H=ulLink(ulBands(i=>m[i]&&hr[i]>=minLen,w,h,'h',tmin,thi),ctol,gap,minLen);
-  const V=ulLink(ulBands(i=>m[i]&&vr[i]>=minLen,w,h,'v',tmin,thi),ctol,gap,minLen);
-  const pillars=ulPillars(m,hr,vr,w,h,Math.max(thi+1,Math.round(tw*2.2)),tw,g,T*0.8);
+  if(tone&&!opt.tmin) tmin=Math.max(3,Math.round(tw*0.45));
+  const minLen=Math.max(Math.round(tw*2.5),8), wl=tone?Math.max(6,Math.round(tw*1.2)):minLen, rl=tone?Math.max(4,Math.round(tw*0.7)):minLen, ctol=Math.max(1.5,tw*0.45), gap=tone?Math.round(tw*1.7):Math.max(2,Math.round(tmin*0.8));   // 色で拾うときは、壁の中に描かれた柱の印（丸や四角）で途切れるぶんもつなぐ
+  // 色で拾うときは短い壁も拾えるので、線分の芯の色が壁の色とそろうものだけ残す（窓のサッシの線などは芯が濃い）
+  const core=(q,dir)=>{ if(!tone) return true; let ok=0,n=0; for(let a=Math.ceil(q.a);a<q.b;a++){ const c=Math.round(q.c), i=dir==='h'?c*w+a:a*w+c; n++; if(Math.abs(g[i]-tone)<=26) ok++; } return n>0&&ok/n>=0.5&&q.n>=(q.b-q.a)*0.5; };
+  const H=ulLink(ulBands(i=>m[i]&&hr[i]>=rl,w,h,'h',tmin,thi),ctol,gap,wl).flatMap(q=>tone?ulSplitThin([q],tw,wl):[q]).filter(q=>core(q,'h')&&q.b-q.a>=q.t*1.2);
+  const V=ulLink(ulBands(i=>m[i]&&vr[i]>=rl,w,h,'v',tmin,thi),ctol,gap,wl).flatMap(q=>tone?ulSplitThin([q],tw,wl):[q]).filter(q=>core(q,'v')&&q.b-q.a>=q.t*1.2);
+  const pillars=tone?[]:ulPillars(m,hr,vr,w,h,Math.max(thi+1,Math.round(tw*2.2)),tw,g,T*0.8);
   // 細い線（ゆるいしきい値で、太さ tmin 未満、長い線）
   const T2=Math.min(215,T+80), m2=new Uint8Array(N); for(let i=0;i<N;i++) m2[i]=g[i]<T2?1:0;
   const r2=ulRuns(m2,w,h);
@@ -1692,7 +1705,7 @@ function ulAnalyze(g,w,h,opt={}){
     return out; };
   const pg=Math.max(gap,Math.round(tw*0.8));   // 窓の中央の召し合わせなどで枠の線が少し途切れても 1 本につなぐ
   const PH=ulLink(band('h'),Math.max(2,tw*0.6),pg,minLen), PV=ulLink(band('v'),Math.max(2,tw*0.6),pg,minLen);
-  return {p,T,tmin,tw,tmaxW,thi,minLen,hist:[...hist.slice(0,24)],H,V,PH,PV,pillars,w,h,g};
+  return {tone,p,T,tmin,tw,tmaxW,thi,minLen,hist:[...hist.slice(0,24)],H,V,PH,PV,pillars,w,h,g};
 }
 // 背景（いちばん多い明るさ）
 function ulBgLevel(g){ const h=new Uint32Array(256); for(let i=0;i<g.length;i+=7) h[g[i]]++; let b=255; for(let i=128;i<256;i++) if(h[i]>h[b]) b=i; return b; }
@@ -1720,6 +1733,17 @@ function ulArcScore(M,w,h,dir,c,a,b,hingeAtB,side,tw){ const r=b-a, hx=hingeAtB?
     const d=Math.max(2,bR*0.05); let ov=0; for(const deg of [-30,-60,-100,125,150,200,235,265]){ const th=deg*Math.PI/180; let ok=false; for(let rr=bR-d;rr<=bR+d&&!ok;rr+=1) ok=dark(hx+ux*rr*Math.cos(th),cc+side*rr*Math.sin(th)); if(ok) ov++; }
     if(inn/m<=UL_INNER&&ov<6) best={sc:bs,R:bR}; }
   return best; }
+// 開き戸の当てはめ（壁を色で拾ったとき）：吊元を開口の端から少し内側までずらしながら、1/4 円の線があり、そのすぐ内側・外側には線がなく、
+// 扉の板の線もある所を探す（階段の段板・折れ戸の三角・文字のように線が混み合った所を弾く）。half は両開きの片側（開口の半分まで）
+function ulDoorFit(M,w,h,dir,c,a,b,atB,side,tw,half){ const at=(al,pe)=>{ const x=Math.round(dir==='h'?al:pe), y=Math.round(dir==='h'?pe:al); return x>=0&&y>=0&&x<w&&y<h&&M.dil[y*w+x]===1; };
+  const L=(b-a)*(half?0.5:1), ux=atB?-1:1, D=Math.max(4,tw*0.5), TH=[]; for(let d=10;d<=80;d+=5) TH.push(d*Math.PI/180); let best=null;
+  for(let o=-2;o<=tw*0.9;o+=1){ const e=atB?b-o:a+o; for(const off of [0,tw*0.3]){ const cc=c+side*off;
+    for(let R=Math.max(tw*1.3,L*0.62);R<=L-o+3;R+=1){ let hit=0,near=0; for(const t of TH){ const x=ux*Math.cos(t), y=side*Math.sin(t); if(at(e+x*R,cc+y*R)) hit++; if(at(e+x*(R-D),cc+y*(R-D))) near++; if(at(e+x*(R+D),cc+y*(R+D))) near++; }
+      const q=hit/TH.length, clean=1-near/(2*TH.length); if(q<0.85||clean<0.62) continue; const v=q+clean*0.5; if(best&&v<=best.v+1e-9) continue;
+      if(ulLeaf(M,w,h,dir,c,e,side,R,tw)<0.85) continue; best={v,sc:q,R,e,clean}; } } }
+  return best; }
+// 開いた扉の板：吊元 e から壁と直角に、長さ R の線がまっすぐ続いている割合
+function ulLeaf(M,w,h,dir,c,e,side,R,tw){ let best=0; const lim=Math.max(2,Math.round(tw*0.7)); for(let o=-lim;o<=lim;o++){ let n=0,hit=0; for(let s=Math.max(2,tw*0.6);s<R*0.95;s+=1){ n++; const al=Math.round(e+o), pe=Math.round(c+side*s), x=dir==='h'?al:pe, y=dir==='h'?pe:al; if(x>=0&&y>=0&&x<w&&y<h&&M.dil[y*w+x]) hit++; } if(n&&hit/n>best) best=hit/n; } return best; }
 // 折れ戸の記号（ジグザグ・三角）：開口の片側で、いちばん遠い線までの距離がばらつく。平行な線（枠・浴槽の縁）ならほぼ一定
 function ulFoldVar(M,w,h,dir,c,a,b,tw){ let best=0; const L=b-a, o0=Math.max(1.5,tw*0.35), o1=Math.max(o0+3,Math.min(L*0.45,tw*3+6));
   const lineAt=(x,y)=>x>=1&&y>=1&&x<w-1&&y<h-1&&M.line[y*w+x]===1;
@@ -1727,8 +1751,15 @@ function ulFoldVar(M,w,h,dir,c,a,b,tw){ let best=0; const L=b-a, o0=Math.max(1.5
     const hits=prof.filter(v=>v>=0); if(hits.length<prof.length*0.2) continue; const med=[...hits].sort((p,q)=>p-q)[hits.length>>1];
     const v=hits.filter(x=>Math.abs(x-med)>Math.max(2,tw*0.4)).length/prof.length; if(v>best) best=v; }
   return best; }
+// まっすぐな線の証拠：直線 c の近くの、同じ位置（±1px）に線が続いている割合の最大（文字や家具の輪郭はそろわない）
+function ulLineRun(g,w,h,dir,c,a,b,band,Tl){ let best=0; for(let k=Math.round(c-band);k<=Math.round(c+band);k++){ let hit=0,n=0; for(let s=Math.ceil(a)+1;s<b-1;s++){ n++; for(let d=-1;d<=1;d++){ const x=dir==='h'?s:k+d, y=dir==='h'?k+d:s; if(x>=0&&y>=0&&x<w&&y<h&&g[y*w+x]<Tl){ hit++; break; } } } if(n&&hit/n>best) best=hit/n; } return best; }
 // 線（細線）がある割合：区間に沿って、直線 c の ±band に暗い画素がある位置の割合
 function ulLineEvidence(g,w,h,dir,c,a,b,band,Tl){ let hit=0,n=0; for(let s=Math.ceil(a)+1;s<b-1;s++){ n++; for(let k=Math.round(c-band);k<=Math.round(c+band);k++){ const x=dir==='h'?s:k, y=dir==='h'?k:s; if(x>=0&&y>=0&&x<w&&y<h&&g[y*w+x]<Tl){ hit++; break; } } } return n?hit/n:0; }
+// 壁が灰色で塗られた図面：いちばん広く使われている中間の灰色（むらのない 3×3 の画素だけを数える）を壁の色とみなす。見つからなければ 0
+function ulWallTone(g,w,h,sat){ const bg=ulBgLevel(g), hs=new Float64Array(256); let n=0;
+  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++){ const i=y*w+x, v=g[i]; if(v<90||v>bg-28||(sat&&sat[i]>UL_SAT)) continue; let lo=255,hi=0; for(let yy=-1;yy<=1;yy++) for(let xx=-1;xx<=1;xx++){ const u=g[i+yy*w+xx]; if(u<lo) lo=u; if(u>hi) hi=u; } if(hi-lo<=26){ hs[v]++; n++; } }
+  if(n<w*h*0.004) return 0; let best=0,bv=0; for(let v=94;v<=bg-28;v++){ let q=0; for(let k=-5;k<=5;k++) q+=hs[v+k]||0; if(q>best){ best=q; bv=v; } }
+  return best>=n*0.35?bv:0; }
 // 自動の設定で読み、細い線の山が 2px 以上のとき（小さい画像で間仕切りが 2〜3px しかないなど）は、
 // 壁とみなす太さを下げた読み方も試し、ドアの弧がいちばん多く見つかるものを選ぶ（弧は壁の位置が正しいときだけ見つかるため）
 // 壁が黒でなく灰色の図面（線が薄い図面）では、既定のしきい値では壁が見つからない。しきい値を 80〜（背景−20）まで変えて読み、
@@ -1741,7 +1772,7 @@ function ulPickT(g,w,h){ const k=Math.max(1,Math.ceil(Math.max(w,h)/1200));   //
   if(!res.length) return 0; const mx=Math.max(...res.map(x=>x[1]));
   const r0=ulAnalyze(g,w,h,{}), L0=[...r0.H,...r0.V].reduce((s,q)=>s+q.b-q.a,0); if(L0>=mx*0.5) return 0;   // 既定のしきい値で壁が十分見つかるなら変えない
   return (res.find(x=>x[1]>=mx*0.8)||res[0])[0]; }
-function ulAnalyzeAuto(g,w,h,opt){ opt={...(opt||{})}; if(!opt.T){ const def=ulAnalyze(g,w,h,{}).T, t=ulPickT(g,w,h); if(t&&t>def) opt.T=t; }
+function ulAnalyzeAuto(g,w,h,opt){ opt={...(opt||{})}; if(!opt.T){ const def=ulAnalyze(g,w,h,{}).T, t=ulPickT(g,w,h); if(t&&t>def){ opt.T=t; const tn=ulWallTone(g,w,h,opt.sat); if(tn){ opt.tone=tn; opt.T=Math.min(215,tn+20); } } }
   if(opt.tmin) return ulAnalyze(g,w,h,opt); const r0=ulAnalyze(g,w,h,opt); if(r0.p<2||r0.tmin>r0.p+2) return r0;
   let best=r0, bd=ulBuild(r0).opens.filter(o=>o.kind==='door').length;
   for(const t of [r0.p+1,r0.p]){ const r=ulAnalyze(g,w,h,{...opt,tmin:t}), d=ulBuild(r).opens.filter(o=>o.kind==='door').length; if(d>bd){ best=r; bd=d; } }
@@ -1750,20 +1781,27 @@ function ulAnalyzeAuto(g,w,h,opt){ opt={...(opt||{})}; if(!opt.T){ const def=ulA
 function ulBuild(r){ const {g,w,h,tw,T}=r; const Tl=Math.min(200,T+60), Ta=Math.max(Tl,Math.min(220,ulBgLevel(g)-25)), tolE=Math.max(3,tw*1.2);
   const walls=[...r.H.map(s=>({dir:'h',c:s.c,a:s.a,b:s.b,t:s.t})),...r.V.map(s=>({dir:'v',c:s.c,a:s.a,b:s.b,t:s.t}))];
   // 家具の写真・設備の輪郭などから拾った、ほかの壁につながらない短い線は壁にしない（両端とも何にも接していないもの）
-  { const conn=[...walls,...r.PH.map(q=>({dir:'h',...q})),...r.PV.map(q=>({dir:'v',...q}))];   // 窓の枠（細い線の組）も、つながる相手に数える
+  if(!r.tone){ const conn=[...walls,...r.PH.map(q=>({dir:'h',...q})),...r.PV.map(q=>({dir:'v',...q}))];   // 窓の枠（細い線の組）も、つながる相手に数える
     const near=(A,end)=>{ const e=A[end]; if(r.pillars.some(p=>{ const x=A.dir==='h'?e:A.c, y=A.dir==='h'?A.c:e; return x>=p.x0-tolE&&x<=p.x1+tolE&&y>=p.y0-tolE&&y<=p.y1+tolE; })) return true; return conn.some(B=>B!==A&&(B.dir!==A.dir?(Math.abs(B.c-e)<=B.t/2+tolE&&A.c>=B.a-tolE&&A.c<=B.b+tolE):(Math.abs(B.c-A.c)<=tw&&Math.min(Math.abs(B.a-e),Math.abs(B.b-e))<=tolE*2))); };
     for(let pass=0;pass<2;pass++) for(let i=walls.length-1;i>=0;i--){ const A=walls[i]; if(A.b-A.a<tw*20&&!near(A,"a")&&!near(A,"b")) walls.splice(i,1); } }
+  // 色で拾ったとき：すぐ隣の同じ線の壁よりずっと細い帯（扉の敷居・窓の枠）は壁ではない
+  if(r.tone){ for(const A of walls) if(walls.some(B=>B!==A&&B.dir===A.dir&&Math.abs(B.c-A.c)<=tw*0.8&&Math.max(A.a,B.a)-Math.min(A.b,B.b)<=tw*3&&A.t<B.t*0.68)) A.drop=1; for(let i=walls.length-1;i>=0;i--) if(walls[i].drop) walls.splice(i,1); }
+  // 色で拾ったとき：つながりをたどり、まとまりの総延長が短いもの（ソファや棚の縁など）は除く
+  if(r.tone){ const par=walls.map((_,i)=>i), f=i=>par[i]===i?i:(par[i]=f(par[i]));
+    for(let i=0;i<walls.length;i++) for(let j=0;j<i;j++){ const A=walls[i],B=walls[j]; if(A.dir!==B.dir?(A.c>=B.a-tolE&&A.c<=B.b+tolE&&B.c>=A.a-tolE&&B.c<=A.b+tolE):(Math.abs(A.c-B.c)<=tw*0.6&&Math.max(A.a,B.a)-Math.min(A.b,B.b)<=tw*14)) par[f(i)]=f(j); }
+    const sum=new Map(); walls.forEach((q,i)=>sum.set(f(i),(sum.get(f(i))||0)+q.b-q.a)); const mx=Math.max(0,...sum.values());
+    for(let i=walls.length-1;i>=0;i--) if(sum.get(f(i))<Math.min(tw*9,mx*0.3)) walls[i].drop=1; for(let i=walls.length-1;i>=0;i--) if(walls[i].drop) walls.splice(i,1); }
   // 柱は壁の線の上（窓などで途切れていても、その延長の近く）にあるものだけ（家具の写真など、部屋の中の濃い四角は柱ではない）
   { const G=tw*12; r.pillars=r.pillars.filter(p=>[...walls,...r.PH.map(q=>({dir:'h',...q})),...r.PV.map(q=>({dir:'v',...q}))].some(W=>W.dir==='h'?(W.c>=p.y0-tolE&&W.c<=p.y1+tolE&&W.b>=p.x0-G&&W.a<=p.x1+G):(W.c>=p.x0-tolE&&W.c<=p.x1+tolE&&W.b>=p.y0-G&&W.a<=p.y1+G))); }
   const pl=[]; for(const p of r.pillars){ pl.push({dir:'h',c:p.y0,a:p.x0,b:p.x1,t:1,pl:1},{dir:'h',c:p.y1,a:p.x0,b:p.x1,t:1,pl:1},{dir:'v',c:p.x0,a:p.y0,b:p.y1,t:1,pl:1},{dir:'v',c:p.x1,a:p.y0,b:p.y1,t:1,pl:1}); }
   const perp=d=>d==='h'?'v':'h';
   const inPillar=(dir,c,e)=>r.pillars.some(p=>{ const x=dir==='h'?e:c, y=dir==='h'?c:e, t2=Math.max(tolE,tw*3); return x>=p.x0-t2&&x<=p.x1+t2&&y>=p.y0-t2&&y<=p.y1+t2; });
-  const tolE2=Math.max(tolE,tw*3), pairs=[...r.PH.map(s=>({dir:'h',...s})),...r.PV.map(s=>({dir:'v',...s}))];
+  const tolE2=r.tone?tolE:Math.max(tolE,tw*3), pairs=[...r.PH.map(s=>({dir:'h',...s})),...r.PV.map(s=>({dir:'v',...s}))];
   const touchesWall=(dir,c,e)=> walls.some(W=>W.dir===perp(dir)&&Math.abs(W.c-e)<=W.t/2+tolE2&&c>=W.a-tolE&&c<=W.b+tolE) || walls.some(W=>W.dir===dir&&Math.abs(W.c-c)<=tw&&(Math.abs(W.a-e)<=tolE2||Math.abs(W.b-e)<=tolE2)) || inPillar(dir,c,e);
   const touches=(dir,c,e)=> [...walls,...pairs].some(W=>W.dir===perp(dir)&&Math.abs(W.c-e)<=W.t/2+tolE2&&c>=W.a-tolE&&c<=W.b+tolE) || walls.some(W=>W.dir===dir&&Math.abs(W.c-c)<=tw&&(Math.abs(W.a-e)<=tolE2||Math.abs(W.b-e)<=tolE2)) || inPillar(dir,c,e);
   const onWallLine=(dir,c)=>walls.some(W=>W.dir===dir&&Math.abs(W.c-c)<=Math.max(2,tw*0.5));
   const cands=[];
-  for(const [dir,arr] of [['h',r.PH],['v',r.PV]]) for(const s of arr){ if(!touches(dir,s.c,s.a)||!touches(dir,s.c,s.b)) continue; const we=touchesWall(dir,s.c,s.a)&&touchesWall(dir,s.c,s.b); cands.push({dir,c:s.c,a:s.a,b:s.b,src:'pair',line:onWallLine(dir,s.c)&&we,wallEnds:we}); }
+  if(!r.tone) for(const [dir,arr] of [['h',r.PH],['v',r.PV]]) for(const s of arr){ if(!touches(dir,s.c,s.a)||!touches(dir,s.c,s.b)) continue; const we=touchesWall(dir,s.c,s.a)&&touchesWall(dir,s.c,s.b); cands.push({dir,c:s.c,a:s.a,b:s.b,src:'pair',line:onWallLine(dir,s.c)&&we,wallEnds:we}); }
   // 同じ直線上の壁と壁のすき間
   for(const dir of ['h','v']){ const ws=walls.filter(W=>W.dir===dir).sort((p,q)=>p.c-q.c||p.a-q.a);
     for(let i=0;i<ws.length;i++) for(let j=0;j<ws.length;j++){ const A=ws[i],B=ws[j]; if(A===B||Math.abs(A.c-B.c)>tw*0.8||B.a<=A.b) continue;
@@ -1775,32 +1813,67 @@ function ulBuild(r){ const {g,w,h,tw,T}=r; const Tl=Math.min(200,T+60), Ta=Math.
       if(!bestP) continue; const lo=Math.min(e,bestP.c), hi=Math.max(e,bestP.c);
       if(ws.some(C=>C!==A&&Math.abs(C.c-A.c)<=tw*0.8&&C.b>lo+tolE&&C.a<hi-tolE)) continue;
       cands.push({dir,c:A.c,a:lo+(sg<0?bestP.t/2:0),b:hi-(sg>0?bestP.t/2:0),src:'end'}); } }
+  // 色で拾ったとき：壁の切れ端がない開口（両側とも直交する壁に付く収納の扉など）。直交する壁の間を、壁の線の延長か壁の端の位置で調べ、まっすぐな線が通っていれば候補にする
+  if(r.tone) for(const dir of ['h','v']){ const ps=walls.filter(W=>W.dir!==dir).sort((p,q)=>p.c-q.c), cs=new Set();
+    for(const W of walls){ if(W.dir===dir) cs.add(Math.round(W.c)); else { cs.add(Math.round(W.a)); cs.add(Math.round(W.b)); } }
+    for(const c0 of cs) for(let i=0;i<ps.length;i++){ const A=ps[i]; if(c0<A.a-tolE||c0>A.b+tolE) continue; const B=ps.slice(i+1).find(q=>q.c-A.c>tw*2&&c0>=q.a-tolE&&c0<=q.b+tolE); if(!B||B.c-A.c>tw*14) continue;
+      const a=A.c+A.t/2, b=B.c-B.t/2; if(walls.some(W=>W.dir===dir&&Math.abs(W.c-c0)<=tw&&Math.min(W.b,b)-Math.max(W.a,a)>tw*0.5)) continue;
+      let bk=null,be=0.85; for(let c=c0-tolE;c<=c0+tolE;c++){ const ev=ulLineRun(g,w,h,dir,c,a,b,0,Math.min(225,T+13)); if(ev>be+0.02||(bk!==null&&ev>=be-0.02&&Math.abs(c-c0)<Math.abs(bk-c0))){ be=Math.max(be,ev); bk=c; } } if(bk===null) continue;
+      if(cands.some(k=>k.dir===dir&&Math.abs(k.c-bk)<=tolE&&Math.min(k.b,b)-Math.max(k.a,a)>tw)) continue; cands.push({dir,c:bk,a,b,src:'end'}); } }
+  // 途中に直交する壁が接しているすき間は、そこで区切る（そこに枠や柱があるので、別々の開口）
+  for(let i=cands.length-1;i>=0;i--){ const k=cands[i]; if(k.src==='pair') continue;
+    const cut=walls.filter(W=>W.dir!==k.dir&&W.c>k.a+tw*1.5&&W.c<k.b-tw*1.5&&k.c>=W.a-tolE&&k.c<=W.b+tolE).sort((p,q)=>p.c-q.c); if(!cut.length) continue;
+    const out=[]; let a=k.a; for(const W of cut){ if(W.c-W.t/2-a>=tw*2) out.push([a,W.c-W.t/2]); a=W.c+W.t/2; } if(k.b-a>=tw*2) out.push([a,k.b]);
+    cands.splice(i,1,...out.map(([p,q])=>({...k,a:p,b:q,src:'gap'}))); }
   // 柱の上・柱の辺に沿う候補は除く
   for(let i=cands.length-1;i>=0;i--){ const k=cands[i], m=(k.a+k.b)/2, x=k.dir==='h'?m:k.c, y=k.dir==='h'?k.c:m; if(r.pillars.some(p=>x>=p.x0-2&&x<=p.x1+2&&y>=p.y0-2&&y<=p.y1+2)) cands.splice(i,1); }
+  // 色で拾ったとき：敷居が壁の色で細く描かれたドアは、細い壁として拾われている。弧と扉の板がはっきりあれば、壁ではなくドアの候補にする
+  if(r.tone){ const M=ulLineMasks(g,w,h,Ta); for(let i=walls.length-1;i>=0;i--){ const W=walls[i], L=W.b-W.a; if(W.t>tw*0.62||L<tw*2||L>tw*5.5) continue; let ok=false; for(const hb of [0,1]) for(const sd of [1,-1]) if(!ok&&ulDoorFit(M,w,h,W.dir,W.c,W.a-tw*0.4,W.b+tw*0.4,hb,sd,tw)) ok=true; if(ok){ walls.splice(i,1); cands.push({dir:W.dir,c:W.c,a:W.a-tw*0.4,b:W.b+tw*0.4,src:'gap',sill:1}); } }
+    // 折れ戸の敷居も同じ：細く、両端が直交する壁に付き、折れ戸の記号があるもの
+    for(let i=walls.length-1;i>=0;i--){ const W=walls[i], L=W.b-W.a; if(W.t>tw*0.62||L<tw*3||L>tw*12) continue; const at=e=>walls.find(q=>q.dir!==W.dir&&Math.abs(q.c-e)<=q.t/2+tolE&&W.c>=q.a-tolE&&W.c<=q.b+tolE), A=at(W.a), B=at(W.b); if(A&&B&&ulFoldVar(M,w,h,W.dir,W.c,W.a,W.b,tw)>=0.12){ walls.splice(i,1); cands.push({dir:W.dir,c:W.c,a:A.c+A.t/2,b:B.c-B.t/2,src:'end'}); } } }
   // 判定：候補ごとに、弧が見つかる（吊元・開く側）の組を集める。1 つの弧は 1 つのドアにしか使わない（直交する 2 本の線のどちらのドアとも読める弧があるため）
   const thr=k=>k.src==='pair'&&!k.line?0.9:0.85, LM=ulLineMasks(g,w,h,Ta);
   for(const k of cands){ k.opts=[]; if(k.src==='pair'&&!k.wallEnds) continue;   // 壁に届かない線（家具の輪郭など）はドアにしない
-    if(k.b-k.a>tw*9||k.b-k.a<tw*2.5) continue;   // 開き戸の幅は壁の厚さの 2.5〜9 倍（大きな弧は床の模様や文字にたまたま重なるだけ）
+    if(k.b-k.a>tw*(r.tone?5.5:9)||k.b-k.a<tw*2.5) continue;   // 開き戸の幅は壁の厚さの 2.5〜9 倍（大きな弧は床の模様や文字にたまたま重なるだけ）
+    if(r.tone){ for(const hb of [0,1]) for(const sd of [1,-1]){ const f=ulDoorFit(LM,w,h,k.dir,k.c,k.a,k.b,hb,sd,tw); if(f&&(k.src==='gap'||f.v>=1.3)) k.opts.push({hb,sd,sc:f.v,R:f.R,e:f.e}); } k.opts.sort((p,q)=>q.sc-p.sc); continue; }
     for(const hb of [0,1]) for(const sd of [1,-1]){ const res=ulArcScore(LM,w,h,k.dir,k.c,k.a,k.b,hb,sd,tw); if(res.sc>=thr(k)) k.opts.push({hb,sd,sc:res.sc,R:Math.min(res.R,k.b-k.a)}); } k.opts.sort((p,q)=>q.sc-p.sc); }
   const arcKey=(k,o)=>{ const e=o.hb?k.b:k.a, al=o.hb?-1:1; return {x:k.dir==='h'?e:k.c, y:k.dir==='h'?k.c:e, r:o.R, q:k.dir==='h'?[al,o.sd]:[o.sd,al]}; };
   const claimed=[]; const same=(A,B)=>Math.hypot(A.x-B.x,A.y-B.y)<=tolE2&&Math.abs(A.r-B.r)<=tolE2&&A.q[0]===B.q[0]&&A.q[1]===B.q[1];
   const pri={gap:0,end:1,pair:2};
   const order=cands.filter(k=>k.opts.length).sort((p,q)=>p.opts.length-q.opts.length||pri[p.src]-pri[q.src]||(p.dir==='v'?-1:1)-(q.dir==='v'?-1:1));
-  const opens=[];
-  for(const k of order){ const o=k.opts.find(o=>!claimed.some(A=>same(A,arcKey(k,o)))); if(!o) continue; claimed.push(arcKey(k,o)); k.used=1; opens.push({...k,kind:'door',hinge:o.hb,side:o.sd,score:o.sc,R:o.R}); }
+  const opens=[], jambs=[];   // jambs：開口の端とドアの間に残る短い壁（枠・柱）
+  for(const k of order){ const o=k.opts.find(o=>!claimed.some(A=>same(A,arcKey(k,o)))); if(!o) continue; claimed.push(arcKey(k,o)); k.used=1; const na=o.e!==undefined?(o.hb?Math.max(k.a,o.e-o.R):Math.max(k.a,o.e)):k.a, nb=o.e!==undefined?(o.hb?Math.min(k.b,o.e):Math.min(k.b,o.e+o.R)):k.b; if(o.e!==undefined){ if(na-k.a>tw*0.3) jambs.push({dir:k.dir,c:k.c,a:k.a,b:na}); if(k.b-nb>tw*0.3) jambs.push({dir:k.dir,c:k.c,a:nb,b:k.b}); }
+    opens.push({...k,a:na,b:nb,kind:'door',hinge:o.hb,side:o.sd,score:o.sc,R:o.R}); }
   // 開いた扉の板（吊元から壁と直角に伸びる二重線）を枠と取り違えない：ドアの吊元を端に持ち、長さがドアの幅に近い直交する線は除く
-  const leafOf=k=>opens.some(d=>{ if(d.dir===k.dir) return false; const e=d.hinge?d.b:d.a, r=d.R||(d.b-d.a), hx=d.dir==='h'?e:d.c, hy=d.dir==='h'?d.c:e;
+  const leafOf=k=>opens.some(d=>{ if(d.dir===k.dir||d.kind!=='door') return false; const e=d.hinge?d.b:d.a, r=d.R||(d.b-d.a), hx=d.dir==='h'?e:d.c, hy=d.dir==='h'?d.c:e;
     const kx1=k.dir==='h'?k.a:k.c, ky1=k.dir==='h'?k.c:k.a, kx2=k.dir==='h'?k.b:k.c, ky2=k.dir==='h'?k.c:k.b;
     return Math.min(Math.hypot(kx1-hx,ky1-hy),Math.hypot(kx2-hx,ky2-hy))<=tolE2&&Math.abs((k.b-k.a)-r)<=Math.max(tolE2,r*0.2)&&Math.abs(k.c-(d.dir==='h'?hx:hy))<=tolE2; });
-  for(const k of cands){ if(k.used) continue; if(!k.line&&leafOf(k)) continue; const ev=ulLineEvidence(g,w,h,k.dir,k.c,k.a,k.b,Math.max(2,tw*0.8),Tl);
-    if((k.src==='pair'&&k.line)||(k.src!=='pair'&&ev>=0.7)) opens.push({...k,kind:'frame',ev}); else if(k.src==='pair'&&k.wallEnds) opens.push({...k,kind:'frame',outerOnly:true,ev}); else if(k.src==='gap'&&k.b-k.a<=tw*14) opens.push({...k,kind:'fill',ev}); }
+  // 両開きの扉：開口の両端を吊元に、半分の幅の弧が同じ側へ 2 つ
+  for(const k of cands){ if(k.used||(k.src==='pair'&&!k.wallEnds)||k.b-k.a>tw*(r.tone?9:20)||k.b-k.a<tw*2.5) continue; const mid=(k.a+k.b)/2; let bs=0,bd=1;
+    if(r.tone){ for(const sd of [1,-1]){ const p=ulDoorFit(LM,w,h,k.dir,k.c,k.a,k.b,0,sd,tw,1), q=ulDoorFit(LM,w,h,k.dir,k.c,k.a,k.b,1,sd,tw,1); if(p&&q&&Math.abs(p.R-q.R)<=Math.max(3,p.R*0.25)){ k.used=1; opens.push({...k,kind:'double',side:sd,score:Math.min(p.v,q.v)}); break; } } continue; }
+    for(const sd of [1,-1]){ const p=ulArcScore(LM,w,h,k.dir,k.c,k.a,mid,0,sd,tw), q=ulArcScore(LM,w,h,k.dir,k.c,mid,k.b,1,sd,tw); const lf=Math.min(ulLeaf(LM,w,h,k.dir,k.c,k.a,sd,p.R,tw),ulLeaf(LM,w,h,k.dir,k.c,k.b,sd,q.R,tw)); const sc=lf>=0.6?Math.min(p.sc,q.sc):0; if(sc>bs){bs=sc;bd=sd;} }
+    if(bs>=0.75){ k.used=1; opens.push({...k,kind:'double',side:bd,score:bs}); } }
+  for(const k of cands){ if(k.used) continue; if(!r.tone&&!k.line&&leafOf(k)) continue; const ev=r.tone?ulLineRun(g,w,h,k.dir,k.c,k.a,k.b,Math.max(2,tw*0.6),Math.min(232,T+20)):ulLineEvidence(g,w,h,k.dir,k.c,k.a,k.b,Math.max(2,tw*0.8),Tl);
+    if((k.src==='pair'&&k.line)||(k.src!=='pair'&&ev>=0.7)) opens.push({...k,kind:'frame',ev}); else if(k.src==='pair'&&k.wallEnds) opens.push({...k,kind:'frame',outerOnly:true,ev}); else if(k.src==='gap'&&k.b-k.a<=tw*(r.tone?3:14)) opens.push({...k,kind:'fill',ev}); }
+  if(r.tone) for(let i=opens.length-1;i>=0;i--){ const o=opens[i]; if(o.kind!=='frame'||o.src==='gap') continue;
+    const beyond=sg=>[...walls,...opens.filter(q=>q!==o&&(q.kind!=='frame'||q.src==='gap'))].some(W=>W.dir===o.dir&&(W.c-o.c)*sg>tw*2&&(W.c-o.c)*sg<tw*60&&Math.min(W.b,o.b)-Math.max(W.a,o.a)>(o.b-o.a)*0.3); if(!beyond(1)||!beyond(-1)) continue;   // 建物の外周にある枠は窓
+    const fv=ulFoldVar(LM,w,h,o.dir,o.c,o.a,o.b,tw), tl=walls.some(W=>W.dir===o.dir&&Math.abs(W.c-o.c)<=tw*0.5); o.fv0=fv; 
+    // 間のあいた 2 本線（玄関の上がり框など）は扉ではない
+    const run=q=>ulLineRun(g,w,h,o.dir,q,o.a,o.b,0,Math.min(225,T+13)); let dbl=false; for(const sg of [1,-1]) for(let d=Math.max(4,Math.round(tw*0.45));d<=tw*1.1&&!dbl;d++) if(run(o.c+sg*d)>=0.95&&run(o.c+sg*Math.round(d/2))<0.5) dbl=true;
+    if(dbl||!(fv>=0.1&&o.ev>=0.9)) opens.splice(i,1); }   // 両側とも直交する壁に付く線は、折れ戸の記号があるときだけ（玄関の上がり框・棚の線を除く）
+  if(r.tone) for(let i=opens.length-1;i>=0;i--){ const o=opens[i]; if(o.kind!=='frame') continue; const cov=walls.reduce((q,W)=>q+(W.dir===o.dir&&Math.abs(W.c-o.c)<=tw?Math.max(0,Math.min(W.b,o.b)-Math.max(W.a,o.a)):0),0); if(cov>(o.b-o.a)*0.5) opens.splice(i,1); }   // すでに壁がある所には置かない
   // 重なる候補はドア優先・長い方を残す
-  const rank=o=>o.kind==='door'?0:o.kind==='fill'?9:({pair:1,gap:2,end:3}[o.src]||4); opens.sort((p,q)=>rank(p)-rank(q)||(q.b-q.a)-(p.b-p.a)); for(const o of opens) delete o.opts;
+  const rank=o=>o.kind==='door'||o.kind==='double'?0:o.kind==='fill'?9:({pair:1,gap:2,end:3}[o.src]||4); opens.sort((p,q)=>rank(p)-rank(q)||(q.b-q.a)-(p.b-p.a)); for(const o of opens) delete o.opts;
   const keep=[]; for(const o of opens){ if(keep.some(k=>k.dir===o.dir&&Math.abs(k.c-o.c)<=tw*1.5&&Math.min(k.b,o.b)-Math.max(k.a,o.a)>0.3*Math.min(k.b-k.a,o.b-o.a))) continue; keep.push(o); }
   for(const o of keep){ const nb=walls.filter(W=>W.dir===o.dir&&Math.abs(W.c-o.c)<=tw); o.t=nb.length?Math.max(...nb.map(W=>W.t)):tw; if(o.kind==='frame') o.fv=ulFoldVar(LM,w,h,o.dir,o.c,o.a,o.b,tw); }
+  for(const j of jambs){ const nb=walls.find(W=>W.dir===j.dir&&Math.abs(W.c-j.c)<=tw); walls.push({...j,t:nb?nb.t:tw*0.7}); }
   // 座標を寄せる：同じ向きで中心が近いものを同じ直線に
   const all=[...walls,...keep,...pl];
-  for(const dir of ['h','v']){ const its=all.filter(i=>i.dir===dir).sort((p,q)=>p.c-q.c); let grp=[];
+  // 離れた線（1 枚に並んだ 1 階と 2 階など）は別々に寄せる：沿う方向のすき間が大きい所でまとまりを分ける
+  const clusters=[]; for(const dir of ['h','v']){ const L=all.filter(i=>i.dir===dir), par=L.map((_,i)=>i), f=i=>par[i]===i?i:(par[i]=f(par[i]));
+    for(let i=0;i<L.length;i++) for(let j=0;j<i;j++) if(Math.abs(L[i].c-L[j].c)<=Math.max(2,tw*0.6)*2&&Math.max(L[i].a,L[j].a)-Math.min(L[i].b,L[j].b)<=tw*14) par[f(i)]=f(j);
+    const by=new Map(); L.forEach((q,i)=>{ const k=f(i); if(!by.has(k)) by.set(k,[]); by.get(k).push(q); }); clusters.push(...by.values()); }
+  for(const cl of clusters){ const its=cl.sort((p,q)=>p.c-q.c); let grp=[];
     const flush=()=>{ if(!grp.length) return; const fixed=grp.find(i=>i.pl); let c; if(fixed&&grp.every(i=>i.pl||Math.abs(i.c-fixed.c)<=1.5)) c=fixed.c; else { let s=0,n=0; for(const i of grp){ const wt=(i.b-i.a)*(i.pl?0.2:1); s+=i.c*wt; n+=wt; } c=s/n; } for(const i of grp) i.c=c; grp=[]; };
     for(const it of its){ if(grp.length&&it.c-grp[0].c>Math.max(2,tw*0.6)) flush(); grp.push(it); } flush(); }
   // 端をつなぐ：直交する線に近い端はその線まで（足りない側はその線を伸ばす）、同じ直線上の近い端どうしはそろえる
@@ -1842,7 +1915,7 @@ function loadUnderFile(file){ if(!file) return; if(!/^image\//.test(file.type)){
 function underRect(){ return under?{x1:under.x,y1:under.y,x2:under.x+under.iw*under.s,y2:under.y+under.ih*under.s}:null; }
 function fitUnder(){ const r=underRect(); if(!r) return; const m=MOD, z=clamp(Math.min(W/(r.x2-r.x1+2*m),(H-30)/(r.y2-r.y1+2*m)),ZMIN,60/MOD); view.z=z; view.x=(r.x1+r.x2)/2-W/2/z; view.y=(r.y1+r.y2)/2-H/2/z; render(); }
 function underGray(){ if(under.gray) return under.gray; const c=document.createElement('canvas'); c.width=under.iw; c.height=under.ih; const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(under.img,0,0);
-  const d=x.getImageData(0,0,c.width,c.height).data, g=new Uint8Array(c.width*c.height); for(let i=0;i<g.length;i++) g[i]=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8; return under.gray=g; }
+  const d=x.getImageData(0,0,c.width,c.height).data, g=new Uint8Array(c.width*c.height), q=new Uint8Array(g.length); for(let i=0;i<g.length;i++){ const R=d[i*4],G=d[i*4+1],B=d[i*4+2]; g[i]=(R*77+G*150+B*29)>>8; q[i]=Math.max(R,G,B)-Math.min(R,G,B); } under.sat=q; return under.gray=g; }
 function drawUnder(c,z,S){ if(!under||!under.show||!under.img) return; const [ax,ay]=S(under.x,under.y); c.save(); c.globalAlpha=under.op; c.globalCompositeOperation='multiply'; c.imageSmoothingEnabled=true; c.imageSmoothingQuality='high'; c.drawImage(under.img,ax,ay,under.iw*under.s*z,under.ih*under.s*z); c.restore(); }
 // 図面（壁・建具・設備・文字・寸法線・矢印・部屋）を点 o を中心に k 倍する。設備と文字の大きさは変えず位置だけ動かす
 function scaleDoc(k,o){ const F=(x,y)=>[o[0]+(x-o[0])*k,o[1]+(y-o[1])*k], R=v=>Math.round(v);
@@ -1873,9 +1946,9 @@ function joToM2(jo){ return jo*(state.joMode==='module'?JO_MODULE_M2:JO_M2); }
 function ulApplyJo(){ const jo=+$('#ulRoomJo').value; if(!ulRoom||!(jo>0)){ $('#ulRoomJo').focus(); return; } const k=Math.sqrt(joToM2(jo)*1e6/ulRoom.area), o=[under?under.x:ulRoom.pt[0],under?under.y:ulRoom.pt[1]];
   scaleUnder(k,o); scaleDoc(k,o); commit(); setUlMode(null); fitView(); setStatus('その部屋が '+jo+' 帖になるよう、下絵と図面の縮尺を合わせました（×'+k.toFixed(3)+'）。Ctrl+Z で図面は戻せます（下絵の縮尺は戻りません）'); }
 // 読み取り：画像の px → 図面の mm。壁を引いた状態を一度作り、建物の外に面する枠だけを窓にする（内側の枠は壁のまま）
-function ulRead(rectPx){ if(!under) return; const t0=performance.now(); const G=underGray(); let g=G, w=under.iw, h=under.ih, ox=0, oy=0;
-  if(rectPx){ ox=Math.max(0,Math.floor(rectPx.x1)); oy=Math.max(0,Math.floor(rectPx.y1)); const x2=Math.min(w,Math.ceil(rectPx.x2)), y2=Math.min(h,Math.ceil(rectPx.y2)); const nw=x2-ox, nh=y2-oy; if(nw<20||nh<20) return; g=new Uint8Array(nw*nh); for(let y=0;y<nh;y++) g.set(G.subarray((y+oy)*w+ox,(y+oy)*w+ox+nw),y*nw); w=nw; h=nh; }
-  const r=ulAnalyzeAuto(g,w,h,ulOpt), b=ulBuild(r); ulRectPx=rectPx||null;
+function ulRead(rectPx){ if(!under) return; const t0=performance.now(); const G=underGray(), Q=under.sat; let g=G, q=Q, w=under.iw, h=under.ih, ox=0, oy=0;
+  if(rectPx){ ox=Math.max(0,Math.floor(rectPx.x1)); oy=Math.max(0,Math.floor(rectPx.y1)); const x2=Math.min(w,Math.ceil(rectPx.x2)), y2=Math.min(h,Math.ceil(rectPx.y2)); const nw=x2-ox, nh=y2-oy; if(nw<20||nh<20) return; g=new Uint8Array(nw*nh); q=new Uint8Array(nw*nh); for(let y=0;y<nh;y++){ const p=(y+oy)*w+ox; g.set(G.subarray(p,p+nw),y*nw); q.set(Q.subarray(p,p+nw),y*nw); } w=nw; h=nh; }
+  const r=ulAnalyzeAuto(g,w,h,{...ulOpt,sat:q}), b=ulBuild(r); ulRectPx=rectPx||null;
   const s=under.s, X=v=>Math.round((under.x+(v+ox)*s)/5)*5, Y=v=>Math.round((under.y+(v+oy)*s)/5)*5;
   const pt=(it,al)=>it.dir==='h'?[X(al),Y(it.c)]:[X(it.c),Y(al)];
   const ts=b.walls.map(q=>q.t).sort((p,q)=>p-q), tMin=ts.length?ts[Math.floor(ts.length*0.1)]:b.tw, tMax=ts.length?ts[ts.length-1]:b.tw;
@@ -1888,22 +1961,25 @@ function ulRead(rectPx){ if(!under) return; const t0=performance.now(); const G=
     const ops=b.opens.map(o=>({o,L:put(o,thOf(o.t),null)})).filter(q=>q.L);
     regions=null; ensureRegions();
     const sideIn=(L,o,sg)=>{ const m=(along(L,pt(o,o.a))+along(L,pt(o,o.b)))/2, [mx,my]=P(L,m), off=(THICK[thOf(o.t)]||100)/2+250; return regionAt([mx-L.uy*off*sg,my+L.ux*off*sg])>=0; };
+    // 縮尺を合わせる前でも広さの目安が使えるよう、読み取れた開き戸の幅の中央値（ふつう 750mm ほど）から、いまの縮尺が実際の何倍かを見積もる
+    const dw=b.opens.filter(o=>o.kind==='door').map(o=>(o.R||o.b-o.a)*s).sort((p,q)=>p-q), kd=dw.length>=3?clamp(dw[dw.length>>1]/750,0.2,5):1;
     const sideReg=(L,o,sg)=>{ const m=(along(L,pt(o,o.a))+along(L,pt(o,o.b)))/2, [mx,my]=P(L,m), off=(THICK[thOf(o.t)]||100)/2+40; return regionAt([mx-L.uy*off*sg,my+L.ux*off*sg]); };   // 壁の面のすぐ外で見る（浴槽の縁など、壁のすぐ内側の線を外と取り違えないため）
     const regWidth=id=>{ const p=regions[id].poly; let per=0; for(let i=0;i<p.length;i++){ const q=p[(i+1)%p.length]; per+=Math.hypot(q[0]-p[i][0],q[1]-p[i][1]); } return 2*regions[id].area/Math.max(1,per); };   // 細長さの目安（長方形なら短い辺に近い）
     // 建具を置く前（部屋の形が変わる前）に、両側が外か部屋か、どの部屋かを決める
     for(const q of ops) if(q.o.kind==='frame'){ q.rp=sideReg(q.L,q.o,1); q.rm=sideReg(q.L,q.o,-1); q.ip=q.rp>=0; q.im=q.rm>=0; q.ap=q.ip?regions[q.rp].area:0; q.am=q.im?regions[q.rm].area:0; q.wp=q.ip?regWidth(q.rp):0; q.wm=q.im?regWidth(q.rm):0; }
     for(const {o,L,ip,im,rp,rm,ap,am,wp,wm} of ops){ const a=along(L,pt(o,o.a)), c2=along(L,pt(o,o.b));
       if(o.kind==='door'){ const sl=o.dir==='h'?o.side:-o.side, f=o.hinge|((((sl<0)?1:0)^o.hinge)<<1); const R=Math.min(o.R||(o.b-o.a),o.b-o.a), da=along(L,pt(o,o.hinge?o.b-R:o.a)), db=along(L,pt(o,o.hinge?o.b:o.a+R)); /* 扉は吊元から弧の半径の幅。残りは壁 */ replaceRange(L,Math.min(da,db),Math.max(da,db),newOpening('door',f)); out.doors++; continue; }
+      if(o.kind==='double'){ replaceRange(L,a,c2,newOpening('double',(o.dir==='h'?o.side:-o.side)<0?2:0)); out.doors++; continue; }
       if(o.kind==='frame'){
         if(ip!==im||(rp<0&&rm<0)){ replaceRange(L,a,c2,newOpening('window',ip?2:0)); out.wins++; continue; }   // 両側とも外：建物の外周がまだ閉じていない（窓が並ぶ外壁）
         // 内側の枠：両側の部屋の広さで決める。片側が収納ほどの狭さか、折れ戸の記号（ジグザグ・三角）があれば折れ戸（広い側へ出す）、
         // 両側とも広い部屋なら引き戸、両側とも狭い（玄関の上がり框など）か同じ部屋なら壁のまま
-        const small=Math.min(ap,am), big=Math.max(ap,am), SM=2.2e6, narrow=Math.min(wp,wm)<250;   // 幅 25cm 未満の細い区画は収納ではない（壁と浴槽の縁の間など）
+        const small=Math.min(ap,am), big=Math.max(ap,am), SM=2.2e6*kd*kd, narrow=Math.min(wp,wm)<250*kd;   // 幅 25cm 未満の細い区画は収納ではない（壁と浴槽の縁の間など）
         if(rp===rm||big<SM||narrow){ if(o.outerOnly) replaceRange(L,a,c2,REMOVE); continue; }
         const sizeFold=small<SM&&small/big<0.5;
         if(o.outerOnly?(o.fv>=0.15&&sizeFold):(o.fv>=0.15||sizeFold)){ replaceRange(L,a,c2,newOpening('fold',ap>=am?0:1)); out.folds++; continue; }
         if(o.outerOnly){ replaceRange(L,a,c2,REMOVE); continue; }
-        replaceRange(L,a,c2,newOpening(Math.abs(c2-a)>=1600?'slide':'slide1',0)); out.slides++; }
+        replaceRange(L,a,c2,newOpening(Math.abs(c2-a)>=1600*kd?'slide':'slide1',0)); out.slides++; }
     }
     out.pillars=b.pillars.map(p=>({type:'pillar',v:'sq',x:X(p.x0),y:Y(p.y0),rot:0,w:X(p.x1)-X(p.x0),h:Y(p.y1)-Y(p.y0)})).filter(f=>f.w>=40&&f.h>=40);
     out.walls2=state.walls.filter(s=>!keep.walls.includes(s));   // 新しく足した（または分割された）線分
@@ -2558,7 +2634,7 @@ function syncPanels(){ $$('#areaAllSeg button').forEach(x=>x.classList.toggle('o
 // ===== ヘルプ（2026-12-18）=====
 // 右上の「？」・F1・? キーで開く。HELP の各項目は {id, cat, t:見出し, k:検索用の言い換え（ひらがな読みも）, b:本文 HTML, tool?:「このツールを使う」で切り替えるツール}
 // 検索は見出し・言い換え・本文を、全角半角・カタカナひらがな・大文字小文字をそろえてから探す（空白で区切った語はすべて含むものだけ）
-const APP_VERSION = '2026.12.20';
+const APP_VERSION = '2026.12.23';
 const HELP_CATS = [['start','はじめに'],['under','画像から作る'],['wall','壁'],['open','ドア・窓'],['room','部屋・面積'],['fix','設備・家具'],['text','文字・寸法'],['ext','庭・外構'],['edit','選択・編集'],['file','保存・書き出し'],['view','画面・スマホ'],['faq','よくある質問'],['key','ショートカット']];
 const K = s => `<kbd>${s}</kbd>`;
 const HELP = [
@@ -2591,6 +2667,7 @@ const HELP = [
   <li><b>壁が足りない</b>：「線とみなす濃さ」を右へ（薄い線も拾う）、または「壁とみなす太さ」を左へ。</li>
   <li><b>家具や文字の線が壁になる</b>：「壁とみなす太さ」を右へ、または「線とみなす濃さ」を左へ。「範囲を指定して」で余計な所を外すのも効きます。</li>
   <li>「自動に戻す」で最初の設定に戻ります。</li>
+  <li><b>壁が灰色の図面</b>：壁の色を自動で見つけて読み取ります。家具の写真や木目が入っていても使えます。1 階と 2 階が 1 枚に並んだ図面もまとめて読み取れます。</li>
   <li>写真で撮った斜めの画像・手書き・かすれた画像は苦手です。まっすぐにスキャンした画像や、データの画像がよく読み取れます。</li>
   <li>読み取ったあとは普通の壁と同じです。「消す」で消し、壁ツールで足して仕上げてください。下絵を薄く出したままなぞると早く直せます。</li></ul>`},
  {id:'screen',cat:'start',t:'画面の見方',k:'画面 説明 ボタン どこ 場所 がめん',b:`<ul>
