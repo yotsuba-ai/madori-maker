@@ -60,6 +60,8 @@ canvas{display:block;touch-action:none;cursor:crosshair}
 .chips.icons button canvas{background:#fff;border-radius:4px}
 #fixTypes h3{margin:10px 0 0}
 #fixTypes .chips{margin:4px 0}
+#fixVarsBox{margin:6px 0 10px;padding:8px 10px;border:1px solid var(--accent);border-radius:8px;background:#F7F9FC}
+#fixVarsBox h3{margin:0 0 4px}
 .floatbar{position:absolute;display:none;gap:2px;padding:3px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 14px rgba(20,30,50,.18);z-index:5}
 .floatbar button{width:34px;height:34px;padding:0;display:flex;align-items:center;justify-content:center;background:#fff;border:0;border-radius:7px;color:var(--ink)}
 .floatbar button:hover{background:#EEF2F7}
@@ -2511,14 +2513,17 @@ function iconChip(icon,name){ const b=document.createElement('button'); b.append
 function fixIcon(v,W=46,H=34){ const d=window.devicePixelRatio||1, cvs=document.createElement('canvas'); cvs.width=W*d; cvs.height=H*d; cvs.style.width=W+'px'; cvs.style.height=H+'px';
   const c=cvs.getContext('2d'); c.scale(d,d); const z=Math.min((W-6)/v.w,(H-6)/v.h), keep=FS; FS=fixStyleFor(z);
   c.translate((W-v.w*z)/2,(H-v.h*z)/2); c.scale(z,z); c.lineJoin='round'; c.lineCap='round'; v.draw(c,v.w,v.h); FS=keep; return cvs; }
-function buildFixTypes(){ const el=$('#fixTypes'); el.innerHTML='';
+function buildFixTypes(){ const el=$('#fixTypes'); el.after($('#fixVarsBox')); el.innerHTML='';
   for(const [cat,label] of FIX_CATS){ const h=document.createElement('h3'); h.textContent=label; el.appendChild(h); const row=document.createElement('div'); row.className='chips icons';
     for(const k in FIX){ if(FIX[k].cat!==cat) continue; const b=iconChip(fixIcon(FIX[k].vars[0]),FIX[k].name); b.dataset.k=k; b.classList.toggle('on',k===fixType);
       b.onclick=()=>{ fixType=k; fixArmed=true; $$('#fixTypes button').forEach(x=>x.classList.toggle('on',x===b)); buildFixVars(); }; row.appendChild(b); }
     el.appendChild(row); } }
-function buildFixVars(){ const d=FIX[fixType], el=$('#fixVars'); el.innerHTML=''; $('#fixVarsBox').style.display=d.vars.length>1?'':'none'; const cur=fixVarSel[fixType]||d.vars[0].id;
+// パターンの欄は、選んだ種類のある行のすぐ下に出す。欄が動いても、押したボタンが画面の同じ位置に残るようスクロールを合わせる
+function buildFixVars(){ const d=FIX[fixType], el=$('#fixVars'), bx=$('#fixVarsBox'), btn=$('#fixTypes button[data-k="'+fixType+'"]'), pn=$('#panel'), y0=btn?btn.getBoundingClientRect().top:0;
+  if(btn) btn.parentElement.after(bx); el.innerHTML=''; bx.style.display=d.vars.length>1?'':'none'; const cur=fixVarSel[fixType]||d.vars[0].id;
   $('#fixVarsTitle').textContent=d.name+'のパターン';
-  for(const x of d.vars){ const b=iconChip(fixIcon(x),x.name); b.classList.toggle('on',x.id===cur); b.onclick=()=>{ fixVarSel[fixType]=x.id; fixArmed=true; [...el.children].forEach(y=>y.classList.toggle('on',y===b)); }; el.appendChild(b); } }
+  for(const x of d.vars){ const b=iconChip(fixIcon(x),x.name); b.classList.toggle('on',x.id===cur); b.onclick=()=>{ fixVarSel[fixType]=x.id; fixArmed=true; [...el.children].forEach(y=>y.classList.toggle('on',y===b)); }; el.appendChild(b); }
+  if(btn){ pn.scrollTop+=btn.getBoundingClientRect().top-y0; const r=bx.getBoundingClientRect(), q=pn.getBoundingClientRect(), over=r.bottom+8-q.bottom; if(over>0&&bx.offsetParent) pn.scrollTop+=Math.min(over,Math.max(0,btn.getBoundingClientRect().top-q.top-8)); } }   // 下にはみ出すときは、種類のボタンが隠れない範囲で送る
 function updateFixPanel(){ const f=selFix&&state.fixtures.includes(selFix)?selFix:null; if(!f) selFix=null; $('#fixSel').style.display=(f&&(tool==='fix'||tool==='select'))?'':'none'; if(!f) return;
   const d=FIX[f.type], v=fixVar(f); const [w,h]=fixSize(f); $('#fixSelName').textContent='選択中：'+d.name+(d.vars.length>1?'（'+v.name+'）':''); $('#fixW').value=w; $('#fixH').value=h;
   const vc=$('#fixSelVars'); vc.innerHTML=''; vc.style.display=d.vars.length>1?'':'none';
@@ -2768,7 +2773,7 @@ function syncPanels(){ $$('#areaAllSeg button').forEach(x=>x.classList.toggle('o
 // ===== ヘルプ（2026-12-18）=====
 // 右上の「？」・F1・? キーで開く。HELP の各項目は {id, cat, t:見出し, k:検索用の言い換え（ひらがな読みも）, b:本文 HTML, tool?:「このツールを使う」で切り替えるツール}
 // 検索は見出し・言い換え・本文を、全角半角・カタカナひらがな・大文字小文字をそろえてから探す（空白で区切った語はすべて含むものだけ）
-const APP_VERSION = '2026.12.26';
+const APP_VERSION = '2026.12.26b';
 const HELP_CATS = [['start','はじめに'],['under','画像から作る'],['wall','壁'],['open','ドア・窓'],['room','部屋・面積'],['fix','設備・家具'],['text','文字・寸法'],['ext','庭・外構'],['edit','選択・編集'],['file','保存・書き出し'],['view','画面・スマホ'],['faq','よくある質問'],['key','ショートカット']];
 const K = s => `<kbd>${s}</kbd>`;
 const HELP = [
@@ -2870,7 +2875,7 @@ const HELP = [
  {id:'noroom',cat:'room',tool:'room',t:'クリックしても部屋にならない',k:'部屋にならない 囲まれていない 赤い丸 塗れない クリックしても 閉じない',b:`<p>壁がどこかで途切れていると、部屋として認識されません。部屋ツールでクリックすると、途切れている所に<b>赤い丸</b>が出ます。</p>
   <ul><li>壁を延ばしてつなぐ（壁の端に緑の丸が出る所まで）。</li><li>壁のない境目は「区切り線」で閉じる。</li><li>または、ドラッグで四角く囲んで部屋を作る。</li></ul>`},
  // ---- 設備
- {id:'fix',cat:'fix',tool:'fix',t:'設備・家具を置く',k:'設備 家具 キッチン 浴室 風呂 ユニットバス トイレ 洗面 洗濯機 冷蔵庫 ベッド ソファ 収納 クローゼット せつび',b:`<ol><li>「設備」${K('6')}を選び、右の欄で種類とパターン（例：トイレ→タンクレス）を押す。</li><li>図面をクリックすると置けます。大きさは日本の一般的な実寸です。</li></ol>
+ {id:'fix',cat:'fix',tool:'fix',t:'設備・家具を置く',k:'設備 家具 キッチン 浴室 風呂 ユニットバス トイレ 洗面 洗濯機 冷蔵庫 ベッド ソファ 収納 クローゼット せつび',b:`<ol><li>「設備」${K('6')}を選び、右の欄で種類を押し、すぐ下に出るパターン（例：トイレ→タンクレス）を押す。</li><li>図面をクリックすると置けます。大きさは日本の一般的な実寸です。</li></ol>
   <p>すでにある設備をクリックすると、その設備が選ばれます。上に重ねて置くときは、右の欄で種類かパターンを押してからクリックしてください（1回ごと）。</p>
   <p>設備に文字は入りません。名前を書くときは文字ツールで書き足してください。</p>`},
  {id:'fixedit',cat:'fix',tool:'select',t:'設備を回す・反転・大きさを変える',k:'回転 回す 向き 反転 サイズ 大きさ 角度 斜め まわす',b:`<ul><li>${K('R')}：その場で90°回転、${K('M')}：左右反転（浮かぶボタンでも）。</li>
