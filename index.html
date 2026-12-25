@@ -79,6 +79,18 @@ canvas{display:block;touch-action:none;cursor:crosshair}
 .tsize input[type=range]{flex:1;min-width:0}
 .tsize input[type=number]{width:64px}
 .panelBar{display:none}
+/* 右の欄の並び：選んだもの → グリッド → ツールの設定 → 下絵（下絵を読み込んだあとはツールの設定の上） */
+.panel{display:flex;flex-direction:column}
+.panel>*{flex-shrink:0}
+#selArea{order:-4}
+#gridBox,#gridHr{order:-2}
+.panel section{order:-1}
+#underBox{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
+#underBox:has(#underOn:not([hidden])){order:-2}
+#underBox:has(.selbox:not([hidden])){order:-5}   /* 縮尺の入力欄・読み取り結果が出ているときは一番上に */
+#selArea .selbox{margin:0 0 14px}
+details.more{margin:6px 0;font-size:12px;color:var(--muted)}
+details.more summary{cursor:pointer}
 .hint{font-size:12px;color:var(--muted);line-height:1.6;margin:6px 0}
 .seg{display:flex;gap:0;margin:6px 0}
 .seg button{flex:1;border-radius:0;font-size:12px;padding:6px 4px}
@@ -120,11 +132,8 @@ input.bad{border-color:#D2232A;background:#FFF2F2}
   header h1,header .lbl,header .fname,#loadJson,#saveJson,#saveAs,#clearAll{display:none}
   header .mOnly{display:inline-block}
   header button{padding:6px 8px}
-  /* 選んだものの欄とツールの説明を、グリッドの設定より上に出す */
-  .panel{display:flex;flex-direction:column}
-  #selArea{order:-2}
-  .panel section,#gridHr{order:-1}
-  #underBox:has(.selbox:not([hidden])){order:-3}   /* 縮尺の入力欄・読み取り結果が出ているときは一番上に */
+  /* スマホではツールの設定をグリッドより上に出す */
+  .panel section{order:-3}
 }
 
 /* ヘルプ（2026-12-18） */
@@ -233,9 +242,8 @@ input.bad{border-color:#D2232A;background:#FFF2F2}
       <h3>910mm を基準に</h3>
       <div class="chips" id="gridFrac"></div>
       <label class="row">任意の間隔 <span><input type="number" id="gridInput" min="10" max="2000" step="5"> mm</span></label>
-      <p class="hint">壁・ドア・設備・文字はこの間隔に吸着します。10〜2000mm を 5mm 刻みで指定できます（227.5 と 113.75 も指定できます）。</p>
+      <details class="more"><summary>グリッドの説明</summary><p class="hint">壁・ドア・設備・文字はこの間隔に吸着します。10〜2000mm を 5mm 刻みで指定できます（227.5 と 113.75 も指定できます）。<br><kbd>Alt</kbd> を押しながら動かすと、その間だけ吸着の有無が逆になります。</p></details>
       <label class="row"><span><input type="checkbox" id="freePlace"> 設備・建具はグリッドに吸着させない（自由配置）</span></label>
-      <p class="hint"><kbd>Alt</kbd> を押しながら動かすと、その間だけ吸着の有無が逆になります。</p>
     </div>
     <hr id="gridHr">
     <div id="underBox">
@@ -457,7 +465,8 @@ input.bad{border-color:#D2232A;background:#FFF2F2}
         <label class="row">帖数（手入力） <span><input type="text" id="roomJo" inputmode="decimal" placeholder="自動" style="width:5em"> 帖</span></label>
         <p class="hint" id="roomJoHint"></p>
         <p class="hint" id="roomM2"></p>
-        <div class="stack"><button id="roomAddArea">ほかの部屋も選んで面積を合計</button><button id="roomDel" class="danger">この部屋の設定を消す</button></div>
+        <p class="hint">図面の部屋名はドラッグで動かせます。</p>
+        <div class="stack"><button id="roomOff">部屋名を元の位置に戻す</button><button id="roomAddArea">ほかの部屋も選んで面積を合計</button><button id="roomDel" class="danger">この部屋の設定を消す</button></div>
       </div>
       <div id="areaSel" class="selbox" style="display:none">
         <h3 id="areaName">選択中の部屋</h3>
@@ -470,6 +479,7 @@ input.bad{border-color:#D2232A;background:#FFF2F2}
         <h3>選択中：壁 <span id="wallLen"></span></h3>
         <div class="seg" id="wallThSeg"><button data-th="thin">薄い</button><button data-th="normal">普通</button><button data-th="thick">厚い</button><button data-th="line">区切り線</button></div>
         <div class="seg" id="wallThSegExt"><button data-th="site">敷地境界線</button><button data-th="fence">フェンス</button><button data-th="block">塀</button></div>
+        <p class="hint">壁はドラッグ（または矢印キー）で平行に動かせます。同じ直線でつながった壁とドア・窓も一緒に動き、付いている壁は伸び縮みします。</p>
         <div class="stack"><button id="wallDel" class="danger">この壁を削除</button></div>
       </div>
       <div id="multiSel" class="selbox" style="display:none">
@@ -960,7 +970,9 @@ const snapPt=w=>[clamp(snapV(w[0]),0,AREA_W), clamp(snapV(w[1]),0,AREA_H)];
 // th = 壁の厚さ（THICK のキー）。線分ごとに持つ
 function mkSeg(x1,y1,x2,y2,o,th){ if(x1>x2||(x1===x2&&y1>y2)){[x1,x2]=[x2,x1];[y1,y2]=[y2,y1];} return {x1,y1,x2,y2,o:o||null,th:THICK[th]?th:state.thick}; }
 function lineOf(s){ const dx=s.x2-s.x1, dy=s.y2-s.y1, len=Math.hypot(dx,dy)||1; const ux=dx/len, uy=dy/len; return {ux,uy,n:s.x1*uy-s.y1*ux,a:s.x1*ux+s.y1*uy,b:s.x2*ux+s.y2*uy,len}; }
-const sameLine=(p,q)=>Math.abs(p.ux-q.ux)<1e-6&&Math.abs(p.uy-q.uy)<1e-6&&Math.abs(p.n-q.n)<0.05;
+// 座標は 0.001mm で丸めるので、斜めの短い線分では向きがわずかにずれる。短い方の両端が長い方の直線から 0.05mm 以内なら同じ直線とみなす
+function sameLine(p,q){ if(Math.abs(p.ux-q.ux)>1e-4||Math.abs(p.uy-q.uy)>1e-4) return false; const [s,l]=p.len<=q.len?[p,q]:[q,p];
+  for(const t of [s.a,s.b]){ const [x,y]=P(s,t); if(Math.abs(x*l.uy-y*l.ux-l.n)>=0.05) return false; } return true; }
 const onLine=(s,L)=>sameLine(lineOf(s),L);
 const P=(L,t)=>[t*L.ux+L.n*L.uy, t*L.uy-L.n*L.ux];
 const along=(L,w)=>w[0]*L.ux+w[1]*L.uy;
@@ -1004,7 +1016,7 @@ function defaultFlip(t,L,from,to){ const def=OPEN[t]; if(!def) return 0; const s
 // 同じ直線上で隣接し、種類と厚さが同じ線分を結合する
 function normalize(){
   const groups=[];
-  for(const s of state.walls){ const L=lineOf(s); if(L.len<0.01) continue; let g=groups.find(g=>sameLine(g.L,L)); if(!g){g={L,segs:[]};groups.push(g);} g.segs.push(s); }
+  for(const s of state.walls){ const L=lineOf(s); if(L.len<0.01) continue; let g=groups.find(g=>sameLine(g.L,L)); if(!g){g={L,segs:[]};groups.push(g);} else if(L.len>g.L.len) g.L=L; g.segs.push(s); }
   const out=[];
   for(const {L,segs} of groups){
     const arr=segs.map(s=>({s:{...s},a:along(L,[s.x1,s.y1]),b:along(L,[s.x2,s.y2])})).sort((p,q)=>p.a-q.a);
@@ -1239,6 +1251,7 @@ function load(){
 }
 
 // ===== 領域（部屋）検出：壁を平面グラフとみなし、壁で囲まれた面（多角形）を求める =====
+const TOUCH=1;   // これより近ければつながっているとみなす距離 mm
 const BOUNDED_SIGN=-1;   // 「逆向き半辺の次」へ進む巡回規則では、y 下向きの画面座標で有界な面の符号付き面積が負になる
 function pointInPoly(p,poly){ let inside=false; for(let i=0,j=poly.length-1;i<poly.length;j=i++){ const [xi,yi]=poly[i],[xj,yj]=poly[j]; if((yi>p[1])!==(yj>p[1])&&p[0]<(xj-xi)*(p[1]-yi)/(yj-yi)+xi) inside=!inside; } return inside; }
 const inRegion=(p,r)=>pointInPoly(p,r.poly)&&!r.holes.some(h=>pointInPoly(p,h));
@@ -1258,12 +1271,18 @@ function ensureRegions(){
     const p=segs[i], q=segs[j]; const rx=p.x2-p.x1, ry=p.y2-p.y1, sx=q.x2-q.x1, sy=q.y2-q.y1;
     const den=rx*sy-ry*sx; if(Math.abs(den)<1e-9) continue;
     const qx=q.x1-p.x1, qy=q.y1-p.y1; const t=(qx*sy-qy*sx)/den, u=(qx*ry-qy*rx)/den;
-    if(t<-1e-9||t>1+1e-9||u<-1e-9||u>1+1e-9) continue;
-    cuts[i].push(clamp(t,0,1)); cuts[j].push(clamp(u,0,1));
+    if(!(t<-1e-9||t>1+1e-9||u<-1e-9||u>1+1e-9)){ cuts[i].push(clamp(t,0,1)); cuts[j].push(clamp(u,0,1)); }
+    // 端が相手の線にぎりぎり届いていない（斜めの壁では座標の丸めで 1mm 未満のすき間・はみ出しが出る）：端のすぐ横で相手を分割し、下の頂点の同一化でつなげる
+    if(Math.abs(rx*ry)+Math.abs(sx*sy)>1e-6) for(const [a,b,cb] of [[p,q,cuts[j]],[q,p,cuts[i]]]) for(const [ex,ey] of [[a.x1,a.y1],[a.x2,a.y2]]){
+      const bx=b.x2-b.x1, by=b.y2-b.y1, k=((ex-b.x1)*bx+(ey-b.y1)*by)/(bx*bx+by*by); if(k<=0||k>=1) continue;
+      if(Math.hypot(ex-b.x1-k*bx,ey-b.y1-k*by)<TOUCH) cb.push(k); }
   }
-  // 2. 頂点の同一化（0.01mm）と辺
+  // 2. 頂点の同一化（TOUCH 以内は同じ点）と辺。線分の端を先に登録し、分割点をそこへ寄せる
   const vid=new Map(), V=[];
-  const vertex=(x,y)=>{ const kx=Math.round(x*100), ky=Math.round(y*100); const k=kx+','+ky; let id=vid.get(k); if(id===undefined){id=V.length;vid.set(k,id);V.push([kx/100,ky/100]);} return id; };
+  const vertex=(x,y)=>{ const gx=Math.floor(x), gy=Math.floor(y); let id,bd=TOUCH;
+    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) for(const v of vid.get((gx+i)+','+(gy+j))||[]){ const d=Math.hypot(V[v][0]-x,V[v][1]-y); if(d<bd){bd=d;id=v;} }
+    if(id===undefined){ id=V.length; V.push([Math.round(x*100)/100,Math.round(y*100)/100]); const k=gx+','+gy; if(vid.has(k)) vid.get(k).push(id); else vid.set(k,[id]); } return id; };
+  for(const s of segs){ vertex(s.x1,s.y1); vertex(s.x2,s.y2); }
   const E=[], ek=new Set();
   segs.forEach((s,i)=>{ const ts=[...new Set(cuts[i].map(t=>Math.round(t*1e9)/1e9))].sort((a,b)=>a-b);
     for(let k=0;k+1<ts.length;k++){ const a=vertex(s.x1+(s.x2-s.x1)*ts[k],s.y1+(s.y2-s.y1)*ts[k]), b=vertex(s.x1+(s.x2-s.x1)*ts[k+1],s.y1+(s.y2-s.y1)*ts[k+1]);
@@ -1294,7 +1313,7 @@ function ensureRegions(){
 // 壁・建具・区切り線の端のうち、ほかの線に触れていないもの（部屋が閉じない原因の候補）
 function looseEnds(){ const out=[];
   for(const s of state.walls) for(const q of [[s.x1,s.y1],[s.x2,s.y2]]){
-    if(state.walls.some(g=>g!==s&&segDist(g,q)<0.5)) continue; if(!out.some(o=>Math.hypot(o[0]-q[0],o[1]-q[1])<0.5)) out.push(q); }
+    if(state.walls.some(g=>g!==s&&segDist(g,q)<TOUCH)) continue; if(!out.some(o=>Math.hypot(o[0]-q[0],o[1]-q[1])<0.5)) out.push(q); }
   return out; }
 let gapMarks=null;   // 部屋ツールで囲まれていない所をクリックしたときに示す切れ目
 // 手で作った部屋：state.rooms の要素に poly（[[x,y],...] mm）を持つ。自動の部屋は pt（領域の中の点）を持つ
@@ -1325,6 +1344,81 @@ function areaText(areaMm2,mode,joOv){
   const j=(joOv?joOv:jo.toFixed(1).replace(/\.0$/,''))+'帖', m=m2.toFixed(2)+'㎡';
   return mode==='jo'?j:mode==='m2'?m:mode==='both'?j+'（'+m+'）':'';
 }
+
+// ===== 部屋名の配置 =====
+// 文字の幅（大きさ 1 に対する比）
+const textEm=(()=>{ const m=new Map(); return (t,w)=>{ const k=w+t; let v=m.get(k); if(v===undefined){ ctx.save(); ctx.font=`${w} 100px ${FONT}`; v=ctx.measureText(t).width/100; ctx.restore(); if(m.size>2000) m.clear(); m.set(k,v); } return v; }; })();
+// 名前を n 行に分ける。いちばん長い行が短くなるように切り、行の頭に長音・小さい仮名などが来る切り方は避ける
+const NO_HEAD=/^[ー\-・、。）)」』ァィゥェォッャュョぁぃぅぇぉっゃゅょ\s]/;
+const WORDS=['クローゼット','クローク','ルーム','ホール','スペース','キッチン','ダイニング','リビング','バルコニー','テラス','コーナー','ポーチ','パントリー','ガレージ'];   // この言葉の前で行を分けるのを優先する
+function splitName(name,n){ const ch=Array.from(name); if(n===1) return [name]; if(ch.length<n*2) return null; let best=null;
+  const go=(st,left,ls)=>{ if(left===1){ const l=[...ls,ch.slice(st).join('')]; if(l.slice(1).some(t=>NO_HEAD.test(t))) return; const bad=l.slice(1).filter((t,i)=>!WORDS.some(v=>t.startsWith(v))&&!/[\s・]$/.test(l[i])).length, w=Math.max(...l.map(t=>textEm(t,600)))*Math.pow(1.25,bad); if(!best||w<best.w-1e-6) best={w,bad,l:l.map(t=>t.trim())}; return; }
+    for(let e=st+1;e<=ch.length-left+1;e++) go(e,left-1,[...ls,ch.slice(st,e).join('')]); };
+  go(0,n,[]); if(best) best.l.bad=best.bad; return best&&best.l; }
+// 点 pt から、座標軸に沿って領域の境まで の距離 [負の向き, 正の向き]（axis=1：横、axis=0：縦）
+function clearance(r,axis,pt){ const v=pt[axis], x=pt[1-axis]; let lo=Infinity, hi=Infinity;
+  for(const poly of [r.poly,...r.holes]) for(let i=0,j=poly.length-1;i<poly.length;j=i++){ const a=poly[i],b=poly[j]; if((a[axis]>v)===(b[axis]>v)) continue; const u=(b[1-axis]-a[1-axis])*(v-a[axis])/(b[axis]-a[axis])+a[1-axis]; if(u<=x) lo=Math.min(lo,x-u); else hi=Math.min(hi,u-x); }
+  return [lo===Infinity?0:lo,hi===Infinity?0:hi]; }
+const LABEL_MIN=110;   // 部屋名の大きさの下限 mm
+// 部屋名と面積の大きさ・行の分け方・位置を mm で決める。部屋に入りきらない名前は、2〜3 行に分ける・縦書きにする・小さくするのうち、いちばん大きく書ける方法を使う
+const labelMemo=new WeakMap();   // 領域は壁が変わるまで同じ物なので、名前などが同じなら前の計算を使う
+function roomLabel(r){ const p=r.props, k=[p.name,p.area,p.jo,p.off,state.joMode].join('|'), m=labelMemo.get(r); if(m&&m.k===k) return m.l; const l=layoutLabel(r); labelMemo.set(r,{k,l}); return l; }
+function layoutLabel(r){ const p=r.props, name=(p.name||'').trim(), at=areaText(r.area,p.area||'jo',p.jo); if(!name&&!at) return null;
+  const fs0=Math.min(MOD*0.85,Math.sqrt(r.area)*0.28), c=[r.cx,r.cy], pad=90;
+  const hw=Math.max(50,Math.min(...[-0.8,0,0.8].map(k=>{ const q=[c[0],c[1]+k*fs0]; return k&&!inRegion(q,r)?Infinity:Math.min(...clearance(r,1,q)); }))-pad), hh=Math.max(50,Math.min(...clearance(r,0,c))-pad), aw=at?textEm(at,400):0;
+  let m={fs:fs0,lines:name?[name]:[],vert:false};
+  if(name){ const cand=[]; for(const n of [1,2,3]){ const l=splitName(name,n); if(l) cand.push({lines:l,vert:false,fs:Math.min(fs0,2*hw/Math.max(...l.map(t=>textEm(t,600))),2*hh/(n===1?(at?1.9:1):n*1.1+(at?0.9:0))),k:[1,0.92,0.82][n-1]*Math.pow(0.8,l.bad||0)}); }
+    const len=Array.from(name).length; if(len>1) cand.push({lines:[name],vert:true,fs:Math.min(fs0,2*hw/1.1,2*hh/(len*V_STEP+(at?1:0))),k:0.75});
+    m=cand[0].fs>=fs0*0.72?cand[0]:cand.reduce((a,b)=>b.fs*b.k>a.fs*a.k?b:a); m={...m,fs:Math.max(m.fs,Math.min(fs0,LABEL_MIN))}; }
+  const fs=m.fs, as=at?Math.max(Math.min(fs*0.8,2*hw/aw),Math.min(fs*0.8,LABEL_MIN*0.8)):0, n=m.lines.length, x=c[0]+(p.off?p.off[0]:0), y=c[1]+(p.off?p.off[1]:0);
+  const nh=!name?0:m.vert?Array.from(name).length*V_STEP*fs:n*1.1*fs, H=nh+(at?as*1.15:0), W=Math.max(name?(m.vert?fs:fs*Math.max(...m.lines.map(t=>textEm(t,600)))):0,aw*as);
+  const one=n===1&&!m.vert;   // 1 行のときは従来どおりの位置
+  const out={x,y,fs,as,at,vert:m.vert,items:[]};
+  if(m.vert) out.vy=y-H/2; else m.lines.forEach((t,i)=>out.items.push([t,one?y-(at?fs*0.45:0):y-H/2+(i+0.5)*1.1*fs]));
+  out.ay=name?(one?y+fs*0.6:y+H/2-as*0.575):y; out.name=name;
+  out.box=one&&at?[x-W/2,y-fs*0.95,x+W/2,y+fs*0.6+as*0.5]:[x-W/2,y-H/2,x+W/2,y+H/2]; return out; }
+function drawRoomLabel(c,z,S,r){ const l=roomLabel(r); if(!l) return; c.save(); c.fillStyle='#1B2433'; c.textAlign='center'; c.textBaseline='middle'; const sx=S(l.x,0)[0];
+  c.font=`600 ${l.fs*z}px ${FONT}`; if(l.vert) drawVText(c,l.name,sx-l.fs*z/2,S(0,l.vy)[1],l.fs*z); for(const [t,y] of l.items) c.fillText(t,sx,S(0,y)[1]);
+  if(l.at){ c.font=`${l.as*z}px ${FONT}`; c.fillText(l.at,sx,S(0,l.ay)[1]); } c.restore(); }
+// 部屋名の上かどうか（手で作った部屋を優先）
+function hitLabel(w){ const sh=roomShapes(); for(let i=sh.length-1;i>=0;i--){ const l=roomLabel(sh[i]); if(l&&w[0]>=l.box[0]&&w[0]<=l.box[2]&&w[1]>=l.box[1]&&w[1]<=l.box[3]) return sh[i].props; } return null; }
+
+// ===== 壁を平行に動かす =====
+// 選んだ壁と、同じ直線でつながっている壁・建具をまとめて法線の向きへ動かす。端や途中に付いている壁は伸び縮みしてついてくる
+function planWallMove(seg){ const L=lineOf(seg), cls=s=>EXT_LINE[s.th]?s.th:'in', walls0=state.walls.map(g=>({...g,o:g.o?{...g.o}:null}));
+  const co=walls0.filter(g=>cls(g)===cls(seg)&&onLine(g,L)).map(g=>({g,a:along(L,[g.x1,g.y1]),b:along(L,[g.x2,g.y2])})); let lo=L.a, hi=L.b, ch=true;
+  while(ch){ ch=false; for(const c of co){ if(c.a<lo-0.05&&c.b>=lo-0.05){lo=c.a;ch=true;} if(c.b>hi+0.05&&c.a<=hi+0.05){hi=c.b;ch=true;} } }
+  const run=co.filter(c=>c.b>lo+0.05&&c.a<hi-0.05), rs=new Set(run.map(c=>c.g)), rest=walls0.filter(g=>!rs.has(g)), N=[L.uy,-L.ux], cross=g=>{ const M=lineOf(g); return Math.abs(M.ux*N[0]+M.uy*N[1])>0.02; };
+  const att=[]; rest.forEach(g=>{ if(!cross(g)) return; for(const e of [1,2]){ const q=[g['x'+e],g['y'+e]], t=along(L,q); if(Math.abs(q[0]*N[0]+q[1]*N[1]-L.n)<TOUCH&&t>lo-TOUCH&&t<hi+TOUCH) att.push({g,e,q,t}); } });
+  const endOf=t=>{ const a=att.find(k=>Math.abs(k.t-t)<TOUCH); return a?{g:a.g}:(g=>g&&{g,thru:true})(rest.find(g=>cross(g)&&segDist(g,P(L,t))<TOUCH)); };
+  ensureRegions(); return {L,N,lo,hi,run,rest,att,ends:[endOf(lo),endOf(hi)],nreg:regions.length,cls:cls(seg),mid:(L.a+L.b)/2,
+    rooms:state.rooms.map(rm=>{ const r=rm.poly?null:regions.find(q=>q.props===rm); return {rm,pt:rm.pt&&[...rm.pt],poly:rm.poly&&rm.poly.map(q=>[...q]),r:r&&{poly:r.poly,holes:r.holes}}; }), dims:state.dims.map(d=>({...d}))}; }
+function resetWallMove(m){ state.walls=[...m.run.map(c=>c.g),...m.rest].map(g=>({...g,o:g.o?{...g.o}:null})); normalize(); m.rooms.forEach(q=>{ if(q.pt) q.rm.pt=[...q.pt]; if(q.poly) q.rm.poly=q.poly.map(v=>[...v]); }); m.dims.forEach((d,i)=>Object.assign(state.dims[i],d)); regions=null; }
+// d mm 動かす。壁どうしの関係が崩れる（つぶれる・離れる・ドアにかかる）ときは何も変えずに false
+function applyWallMove(m,d){ const {L,N,lo,hi}=m, L2={...L,n:L.n+d}; resetWallMove(m); if(!d){ selWallPt=P(L,m.mid); return true; }
+  const meet=g=>{ const M=lineOf(g), s=(L2.n-(g.x1*N[0]+g.y1*N[1]))/(M.ux*N[0]+M.uy*N[1]); return [g.x1+M.ux*s,g.y1+M.uy*s]; }, t2=[lo,hi];
+  for(const i of [0,1]){ const e=m.ends[i]; if(!e) continue; const X=meet(e.g); t2[i]=along(L2,X); if(e.thru&&!m.rest.some(g=>!g.o&&segDist(g,X)<TOUCH)) return false; }
+  if(m.att.some(k=>{ const t=along(L2,meet(k.g)); return t<t2[0]-TOUCH||t>t2[1]+TOUCH; })) return false;   // 斜めの角で壁が短くなり、途中に付いている壁が外れる
+  const add=[], out=[];
+  for(const c of m.run){ const a=Math.abs(c.a-lo)<0.05?t2[0]:c.a, b=Math.abs(c.b-hi)<0.05?t2[1]:c.b; if(b-a<30||(c.g.o&&Math.abs(b-a-(c.b-c.a))>0.5)) return false; add.push(segFrom(L2,a,b,c.g.o,c.g.th)); }
+  for(const g of m.rest){ const as=m.att.filter(k=>k.g===g);
+    if(!as.length){ if(!EXT_LINE[g.th]||m.cls===g.th){ if(onLine(g,L2)){ const a=along(L2,[g.x1,g.y1]), b=along(L2,[g.x2,g.y2]); if(Math.min(b,t2[1])-Math.max(a,t2[0])>TOUCH) return false; }
+        else if(g.o&&Math.abs(lineOf(g).ux*N[0]+lineOf(g).uy*N[1])>0.02){ const X=meet(g), t=along(L2,X); if(t>t2[0]-TOUCH&&t<t2[1]+TOUCH&&segDist(g,X)<0.01&&Math.min(Math.hypot(X[0]-g.x1,X[1]-g.y1),Math.hypot(X[0]-g.x2,X[1]-g.y2))>TOUCH) return false; } }
+      out.push(g); continue; }
+    const {e,q}=as[0], F=e===1?[g.x2,g.y2]:[g.x1,g.y1], X=meet(g), len=Math.hypot(q[0]-F[0],q[1]-F[1]), u=[(q[0]-F[0])/len,(q[1]-F[1])/len], nl=(X[0]-F[0])*u[0]+(X[1]-F[1])*u[1];
+    if(g.o){ if(nl<len-0.5) return false; out.push(g); if(nl>len+0.5) out.push(mkSeg(q[0],q[1],r3(X[0]),r3(X[1]),null,g.th)); continue; }
+    let j=0; for(const h of m.rest){ if(h===g) continue; for(const v of [[h.x1,h.y1],[h.x2,h.y2]]) if(segDist(g,v)<TOUCH){ const k=(v[0]-F[0])*u[0]+(v[1]-F[1])*u[1]; if(k<len-TOUCH) j=Math.max(j,k); } }   // 途中に付いている壁より手前へは縮めない
+    if(nl<j+50) return false; out.push(e===1?mkSeg(r3(X[0]),r3(X[1]),F[0],F[1],null,g.th):mkSeg(F[0],F[1],r3(X[0]),r3(X[1]),null,g.th)); }
+  const map=q=>{ const t=along(L,q); if(Math.abs(q[0]*N[0]+q[1]*N[1]-L.n)>=1.5||t<lo-1.5||t>hi+1.5) return q; const a=m.att.find(k=>Math.hypot(k.q[0]-q[0],k.q[1]-q[1])<1.5); return a?meet(a.g):Math.abs(t-lo)<1.5?P(L2,t2[0]):Math.abs(t-hi)<1.5?P(L2,t2[1]):P(L2,t); };
+  state.walls=[...out.map(g=>({...g,o:g.o?{...g.o}:null})),...add]; normalize(); regions=null;
+  for(const q of m.rooms){ if(q.poly) q.rm.poly=q.poly.map(v=>map(v).map(Math.round)); else if(q.r){ const r={poly:q.r.poly.map(map),holes:q.r.holes.map(h=>h.map(map))}; let c=centroid(r.poly); if(!inRegion(c,r)) c=innerPoint(r,1,c[1]+0.37)||innerPoint(r,0,c[0]+0.37)||c; q.rm.pt=c.map(Math.round); } }   // 部屋の名前・色が隣へ移らないよう、代表点も動かす
+  state.dims.forEach((v,i)=>{ const o=m.dims[i], a=map([o.x1,o.y1]), b=map([o.x2,o.y2]); v.x1=a[0]; v.y1=a[1]; v.x2=b[0]; v.y2=b[1]; });
+  ensureRegions(); if(regions.length!==m.nreg||m.rooms.some(q=>q.r&&!regions.some(r=>r.props===q.rm))){ resetWallMove(m); return false; }
+  selWallPt=P(L2,(m.mid)); return true; }
+// 動かなかったとき：始める前の図面にそっくり戻し、壁の選択だけ残す
+function cancelWallMove(seg){ applySnap(lastSnap); selWallPt=midOf(seg); }
+// 目標の量まで動かし、無理なら動かせる所まで少しずつ戻す。返すのは実際の量
+function moveWallTo(m,want,step){ let d=want; for(let i=0;i<200&&Math.abs(d)>1e-6;i++){ if(applyWallMove(m,d)) return d; const nd=d-Math.sign(d)*step; if(Math.sign(nd)!==Math.sign(d)) break; d=nd; } applyWallMove(m,0); return 0; }
 
 // ===== 描画 =====
 // 建具 1 つを、壁を x 軸に寝かせたローカル座標（0..L、y は壁厚方向）で描く。t = 壁厚 px
@@ -1421,6 +1515,23 @@ function drawOpening(c,z,t,L,o,bg){
     default: c.lineWidth=lw; LN(c,0,0,L,0);
   }
 }
+// 壁を描く。縦横どうしの角は端を厚さの半分だけ伸ばして埋める（従来どおり）。斜めの壁が関わる角は、端を伸ばさず外側の三角のすき間を留め継ぎで埋める（伸ばすと角から突き出てギザギザになるため）
+function drawWalls(c,z,S){ const ws=state.walls.filter(s=>!s.o&&s.th!=='line'&&!EXT_LINE[s.th]), hf=s=>(THICK[s.th]||THICK.normal)/2, Ls=ws.map(lineOf);
+  const ext=ws.map(()=>[true,true]), slant=Ls.map(L=>Math.abs(L.ux*L.uy)>1e-6), any=slant.some(v=>v), miters=[];
+  if(any){ const done=new Set();
+    ws.forEach((s,i)=>[[s.x1,s.y1],[s.x2,s.y2]].forEach((q,e)=>{ const near=[]; let sl=false;
+      ws.forEach((g,j)=>{ if(j===i||segDist(g,q)>=TOUCH) return; const cr=Math.abs(Ls[i].ux*Ls[j].uy-Ls[i].uy*Ls[j].ux); if(cr>1e-3&&cr<1-1e-3) sl=true;
+        const d1=Math.hypot(g.x1-q[0],g.y1-q[1]), d2=Math.hypot(g.x2-q[0],g.y2-q[1]); near.push([j,d1<TOUCH?0:d2<TOUCH?1:-1]); });
+      if(!sl) return; ext[i][e]=false; if(near.some(n=>n[1]<0)) return;   // 線の途中に付くときは伸ばさないだけでよい
+      const k=[[i,e],...near].map(n=>n.join(':')).sort().join(); if(done.has(k)) return; done.add(k);
+      const arms=[[i,e],...near].map(([j,m])=>{ const g=m?-1:1; return {x:Ls[j].ux*g,y:Ls[j].uy*g,h:hf(ws[j])}; }).sort((a,b)=>Math.atan2(a.y,a.x)-Math.atan2(b.y,b.x));
+      arms.forEach((a,m)=>{ const b=arms[(m+1)%arms.length]; if(a===b) return; const cr=a.x*b.y-a.y*b.x; if(cr>=-1e-3) return;   // a から b へ回る角度が 180° を超える側だけにすき間ができる
+        const pa=[q[0]-a.y*a.h,q[1]+a.x*a.h], pb=[q[0]+b.y*b.h,q[1]-b.x*b.h], t=((pb[0]-pa[0])*b.y-(pb[1]-pa[1])*b.x)/cr, tip=[pa[0]+a.x*t,pa[1]+a.y*t];
+        miters.push(Math.hypot(tip[0]-q[0],tip[1]-q[1])<=4*Math.max(a.h,b.h)?[q,pa,tip,pb]:[q,pa,pb]); }); })); }
+  c.lineCap='butt';
+  ws.forEach((s,i)=>{ const h=hf(s), L=Ls[i], a=ext[i][0]?h:0, b=ext[i][1]?h:0, [ax,ay]=S(s.x1-L.ux*a,s.y1-L.uy*a), [bx,by]=S(s.x2+L.ux*b,s.y2+L.uy*b); c.lineWidth=2*h*z; c.beginPath(); c.moveTo(ax,ay); c.lineTo(bx,by); c.stroke(); });
+  c.fillStyle=c.strokeStyle; c.lineWidth=0.6; c.lineJoin='miter'; for(const m of miters){ c.beginPath(); m.forEach((q,i)=>{ const [x,y]=S(...q); i?c.lineTo(x,y):c.moveTo(x,y); }); c.closePath(); c.fill(); c.stroke(); }
+  c.lineCap='square'; }
 function drawScene(c,z,ox,oy,opt){
   const W=opt.w,H=opt.h, t=THICK[state.thick]*z;
   const S=(x,y)=>[(x-ox)*z,(y-oy)*z];
@@ -1449,7 +1560,7 @@ function drawScene(c,z,ox,oy,opt){
   for(const f of state.fixtures) if(FIX[f.type]&&!FIX[f.type].front) drawFix(f);
   // 壁（線分ごとの厚さ。角が欠けないよう square cap）
   c.strokeStyle='#1B1B1B'; c.lineCap='square';
-  for(const s of state.walls){ if(s.o||s.th==='line'||EXT_LINE[s.th]) continue; const [ax,ay]=S(s.x1,s.y1),[bx,by]=S(s.x2,s.y2); c.lineWidth=(THICK[s.th]||THICK.normal)*z; c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke(); }
+  drawWalls(c,z,S);
   // 外構の線。塀は外側を全部描いてから内側を抜く（角がつながるように 2 回に分ける）
   { const ext=state.walls.filter(g=>!g.o&&EXT_LINE[g.th]), seg=g=>{ const [ax,ay]=S(g.x1,g.y1),[bx,by]=S(g.x2,g.y2); c.beginPath(); c.moveTo(ax,ay); c.lineTo(bx,by); c.stroke(); return [ax,ay,bx,by]; }, k=z*MOD;
     c.save(); c.strokeStyle=INK; c.setLineDash([]);
@@ -1476,11 +1587,7 @@ function drawScene(c,z,ox,oy,opt){
   // 自由な矢印線（階段の矢印と同じ線の太さ・矢じりの大きさ）
   FS=fixStyleFor(z); for(const a of state.arrows) drawArrowLine(c,z,ox,oy,a.pts);
   // 部屋ラベル
-  c.textAlign='center'; c.textBaseline='middle'; c.fillStyle='#1B2433';
-  for(const r of shapes){ const p=r.props; const [sx,sy]=S(r.cx,r.cy); const at=areaText(r.area,p.area||'jo',p.jo);
-    const fs=Math.min(z*MOD*0.85, Math.sqrt(r.area)*z*0.28); const name=p.name||'';
-    if(name){c.font=`600 ${fs}px ${FONT}`; c.fillText(name,sx,sy-(at?fs*0.45:0));}
-    if(at){c.font=`${fs*0.8}px ${FONT}`; c.fillText(at,sx,sy+(name?fs*0.6:0));}
+  for(const r of shapes){ drawRoomLabel(c,z,S,r);
     if(r.props===selRoom&&opt.ui){c.strokeStyle='#2B4C7E';c.lineWidth=2;c.setLineDash([5,4]);c.lineCap='butt';c.stroke(regionPath(r,S));c.setLineDash([]);} }
   // 面積の合計に入っている部屋
   if(opt.ui&&tool==='select'){ for(const r of areaRegions()){ const pth=regionPath(r,S); c.fillStyle='rgba(43,76,126,.13)'; c.fill(pth,'evenodd'); c.strokeStyle='#2B4C7E'; c.lineWidth=2; c.setLineDash([5,4]); c.stroke(pth); c.setLineDash([]); } }
@@ -1508,6 +1615,7 @@ function render(){ if(raf) return; raf=requestAnimationFrame(()=>{raf=0; paint()
 const fmtM=mm=>(mm/1000).toFixed(3).replace(/0+$/,'').replace(/\.$/,'')+'m';
 function drawBand(c,S,L,from,to,style,width){ const [x1,y1]=P(L,from),[x2,y2]=P(L,to); const [ax,ay]=S(x1,y1),[bx,by]=S(x2,y2); c.strokeStyle=style; c.lineWidth=width; c.lineCap='butt'; c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke(); }
 function paint(){
+  panelToSel();
   ctx.clearRect(0,0,W,H);
   drawScene(ctx,view.z,view.x,view.y,{w:W,h:H,bg:'#FBFBF8',grid:true,ui:true});
   const z=view.z, S=(x,y)=>[(x-view.x)*z,(y-view.y)*z], t=THICK[state.thick]*z;
@@ -1570,6 +1678,7 @@ const alongFloor=(L,t)=>L.a+Math.floor((t-L.a)/state.grid)*state.grid;
 const alongSnap=(L,t)=>L.a+Math.round((t-L.a)/state.grid)*state.grid;
 // 設備・建具の移動とサイズ変更の吸着。自由配置（または Alt で反転）なら 1mm 単位
 let altDown=false, shiftDown=false;
+let fixArmed=false;   // 設備の種類・パターンを押した直後の 1 回は、既にある設備の上でも選ばずに新しく置く
 const isFree=()=>state.freePlace!==altDown;
 // 文字の位置：既定は 1mm 単位の自由配置。「グリッドに合わせる」（state.textSnap）で吸着、Alt で一時的に逆
 const textSnapV=v=>(state.textSnap!==altDown)?snapV(v):Math.round(v);
@@ -1606,8 +1715,15 @@ function snapDraw(w){ if(altDown) return snapPt(w); const tolE=12/view.z, tol=8/
 function startOpenDrag(mode,id,w){ const sg=selOpen(), L=lineOf(sg); return {mode,id,L,a:L.a,b:L.b,o:{...sg.o},run:wallRun(state.walls,L,L.a,L.b),t0:along(L,w),walls0:state.walls.map(g=>({...g,o:g.o?{...g.o}:null})),moved:false}; }
 const alongObj=(L,w)=>isFree()?Math.round(along(L,w)):along(L,[snapV(w[0]),snapV(w[1])]);
 const curSub=()=>tool==='window'?winSub:doorSub;
+// クリックで置く建具の範囲：標準幅でグリッド点を中心に置き、直線に交わる壁や隣の建具にかかるときは、クリックした側のあいている所へ寄せる（入りきらなければ幅を縮める）
+function clickRange(L,p,c,sub){ const w=OPEN[sub].w, run=wallRun(state.walls,L,L.a,L.b), old=fitInRun(run,c-w/2,c+w/2); if(sub==='bay'&&bayPref.bs==='corner') return old;
+  const ob=[]; for(const g of state.walls){ if(noOpenTh(g.th)||EXT_LINE[g.th]) continue; const M=lineOf(g), sn=Math.abs(L.ux*M.uy-L.uy*M.ux);
+    if(sn<0.02){ if(g.o&&onLine(g,L)) ob.push([along(L,[g.x1,g.y1]),along(L,[g.x2,g.y2])]); continue; }
+    const k=(L.n-(g.x1*L.uy-g.y1*L.ux))/(M.ux*L.uy-M.uy*L.ux), X=[g.x1+M.ux*k,g.y1+M.uy*k]; if(k<-TOUCH||k>M.len+TOUCH) continue; const t=along(L,X), h=THICK[g.th]/2/sn; ob.push([t-h,t+h]); }
+  let lo=run[0], hi=run[1]; for(const [a,b] of ob){ const m=(a+b)/2; if(m<=p){ if(b>lo) lo=b; } else if(a<hi) hi=a; }
+  if(hi-lo>=w-0.01) return fitInRun([lo,hi],c-w/2,c+w/2); return hi-lo>=Math.min(400,w)?[lo,hi]:old; }
 // 建具ツールのホバー：クリックで置かれる範囲（標準幅、グリッド点を中心）。既存の建具の上ならその建具全体
-function hoverRangeOn(seg,w){ const L=lineOf(seg); if(seg.o) return {L,from:L.a,to:L.b}; if(noOpenTh(seg.th)) return null; const c=alongSnap(L,along(L,w)), hw=OPEN[curSub()].w/2; const [from,to]=fitInRun(wallRun(state.walls,L,L.a,L.b),c-hw,c+hw); return {L,from,to}; }
+function hoverRangeOn(seg,w){ const L=lineOf(seg); if(seg.o) return {L,from:L.a,to:L.b}; if(noOpenTh(seg.th)) return null; const [from,to]=clickRange(L,along(L,w),alongSnap(L,along(L,w)),curSub()); return {L,from,to}; }
 // ドラッグ中の区間。open はクリックなら標準幅・ドラッグなら開始マスから広げる、erase はなぞった範囲そのもの（クリックなら開始マス）
 // 動かさずに既存の建具をクリックした場合は、その建具全体を対象にする（消す→壁に戻す、建具ツール→種類を変える）
 // 細かいグリッド（100mm 未満）で壁をクリックしたときは、1 マスではなく前後の交点までを消す
@@ -2049,17 +2165,19 @@ cv.addEventListener('pointerdown',e=>{
       if(roomMode==='poly'){ drag=null; if(!roomDraft) roomDraft=[];
         const f=roomDraft[0]; if(f&&roomDraft.length>=3&&Math.hypot(f[0]-q[0],f[1]-q[1])*view.z<14){ finishRoomDraft(); break; }
         const last=roomDraft[roomDraft.length-1]; if(!last||last[0]!==q[0]||last[1]!==q[1]) roomDraft.push(q); updateRoomPanel(); setStatus('角をクリック。最初の角をクリック（または Enter）で完成、Backspace で 1 つ戻す、Esc でやめる'); break; }
+      { const lb=hitLabel(w); if(lb){ selRoom=lb; drag={mode:'moveLabel',rm:lb,w0:w,off0:lb.off||[0,0],moved:false}; updateRoomPanel(); break; } }
       drag={mode:'room',w,a:q,b:q,sx:e.offsetX,sy:e.offsetY,moved:false}; break; }
     case 'text': { const t=hitText(w); if(t){ selText=t; drag={mode:'moveText',t,ox:w[0]-t.x,oy:w[1]-t.y,moved:false}; } else drag={mode:'newText',w}; updateTextPanel(); break; }
-    case 'fix': { const f=hitFix(w); if(f){selFix=f;drag={mode:'moveFix',f,ox:w[0]-f.x,oy:w[1]-f.y,moved:false};} else drag={mode:'newFix',w}; updateFixPanel(); break; }
+    case 'fix': { const f=fixArmed?null:hitFix(w); if(f){selFix=f;drag={mode:'moveFix',f,ox:w[0]-f.x,oy:w[1]-f.y,moved:false};} else drag={mode:'newFix',w}; updateFixPanel(); break; }
     case 'select': { if((e.shiftKey||e.ctrlKey||e.metaKey||areaAdd)&&e.button!==2&&toggleAreaAt(w)){ drag={mode:'none'}; updatePanels(); break; }
       if(multi){ const b=multiBox(), tol=6/view.z; if(b&&w[0]>=b[0]-tol&&w[0]<=b[2]+tol&&w[1]>=b[1]-tol&&w[1]<=b[3]+tol){ drag=startMultiMove(w); break; } }
-      const t=hitText(w), f=t?null:hitFix(w), dm=(t||f)?null:hitDim(w), ar=(t||f||dm)?null:hitArrow(w); clearSel(); drag={mode:'none'};
-      if(t){ selText=t; drag={mode:'moveText',t,ox:w[0]-t.x,oy:w[1]-t.y,moved:false}; }
+      const t=hitText(w), f0=t?null:hitFix(w), lb=t||(f0&&f0===selFix)?null:hitLabel(w), f=lb?null:f0, dm=(t||lb||f)?null:hitDim(w), ar=(t||lb||f||dm)?null:hitArrow(w); clearSel(); drag={mode:'none'};
+      if(lb){ selRoom=lb; drag={mode:'moveLabel',rm:lb,w0:w,off0:lb.off||[0,0],moved:false}; }   // 部屋名はドラッグで動かせる。動かさなければ、下にある設備・建具（無ければ部屋）を選ぶ
+      else if(t){ selText=t; drag={mode:'moveText',t,ox:w[0]-t.x,oy:w[1]-t.y,moved:false}; }
       else if(f){ selFix=f; drag={mode:'moveFix',f,ox:w[0]-f.x,oy:w[1]-f.y,moved:false}; }
       else if(dm) selDim=dm;
       else if(ar){ selArrow=ar; drag={mode:'moveArrow',a:ar,w0:w,pts0:ar.pts.map(q=>[...q]),moved:false}; }
-      else { const seg=nearestSeg(w); if(seg){ if(seg.o){ selOpenPt=midOf(seg); drag=startOpenDrag('moveOpen',null,w); } else selWallPt=midOf(seg); } else drag={mode:'marquee',a:w,b:w,sx:e.offsetX,sy:e.offsetY,moved:false}; }
+      else { const seg=nearestSeg(w); if(seg){ if(seg.o){ selOpenPt=midOf(seg); drag=startOpenDrag('moveOpen',null,w); } else { selWallPt=midOf(seg); drag={mode:'moveWall',seg,plan:null,w0:w,sx:e.offsetX,sy:e.offsetY,last:null,moved:false}; } } else drag={mode:'marquee',a:w,b:w,sx:e.offsetX,sy:e.offsetY,moved:false}; }
       updatePanels(); break; }
   }
   render();
@@ -2076,7 +2194,7 @@ cv.addEventListener('pointermove',e=>{
     if(hid){ cv.style.cursor=handleCur(hid); render(); return; }
     if(tool==='arrow'){ const last=arrowDraft&&arrowDraft[arrowDraft.length-1]; hover={pt:arrowPt(w,last||null)}; }
     if(tool==='wall'||tool==='dim') hover={pt:snapDraw(w)}; else if(tool==='room') hover={pt:snapCorner(w)}; else if(tool==='door'||tool==='window'){const seg=nearestSeg(w), rg=seg&&hoverRangeOn(seg,w); if(rg)hover={range:rg};}
-    const mb=tool==='select'&&multiBox(); cv.style.cursor=mb&&w[0]>=mb[0]&&w[0]<=mb[2]&&w[1]>=mb[1]&&w[1]<=mb[3]?'move':tool==='select'?((hitText(w)||hitFix(w)||hitArrow(w))?'move':(hitDim(w)||nearestSeg(w))?'pointer':'default'):toolCursor(tool);
+    const mb=tool==='select'&&multiBox(); cv.style.cursor=mb&&w[0]>=mb[0]&&w[0]<=mb[2]&&w[1]>=mb[1]&&w[1]<=mb[3]?'move':tool==='select'?((hitText(w)||hitLabel(w)||hitFix(w)||hitArrow(w))?'move':hitDim(w)?'pointer':(g=>!g?'default':g.o?'pointer':(l=>Math.abs(l.ux)<0.4?'ew-resize':Math.abs(l.uy)<0.4?'ns-resize':'move')(lineOf(g)))(nearestSeg(w))):(tool==='room'&&roomMode!=='poly'&&hitLabel(w))?'move':toolCursor(tool);
     render(); return; }
   switch(drag.mode){
     case 'pan': view.x=drag.vx-(e.offsetX-drag.sx)/view.z; view.y=drag.vy-(e.offsetY-drag.sy)/view.z; break;
@@ -2091,6 +2209,11 @@ cv.addEventListener('pointermove',e=>{
     case 'wall': { if(Math.hypot(e.offsetX-drag.sx,e.offsetY-drag.sy)>6) drag.moved=true; if(!drag.moved) break; const q=snapDraw(w), b=constrainEnd(drag.a,q); preview={kind:'wall',ax:drag.a[0],ay:drag.a[1],bx:b[0],by:b[1],k:q.k&&b[0]===q[0]&&b[1]===q[1]}; break; }
     case 'dim': { if(Math.hypot(e.offsetX-drag.sx,e.offsetY-drag.sy)>6) drag.moved=true; if(!drag.moved) break; const b=straightEnd(drag.a,snapDraw(w)); preview={kind:'dim',ax:drag.a[0],ay:drag.a[1],bx:b[0],by:b[1]}; break; }
     case 'erase': case 'open': { const t=along(drag.L,w); if(alongSnap(drag.L,t)!==drag.s0&&Math.abs(t-drag.p0)>4/view.z) drag.moved=true; preview={kind:drag.mode,...dragRange(drag,w)}; break; }
+    case 'moveLabel': { const d=drag, dx=w[0]-d.w0[0], dy=w[1]-d.w0[1]; if(!d.moved&&Math.hypot(dx,dy)*view.z<5) break; d.moved=true; const o=[Math.round(d.off0[0]+dx),Math.round(d.off0[1]+dy)];
+      if(Math.hypot(o[0],o[1])*view.z<7) delete d.rm.off; else d.rm.off=o; break; }   // 元の位置の近くでは元に吸い付く
+    case 'moveWall': { const d=drag; if(!d.moved&&Math.hypot(e.offsetX-d.sx,e.offsetY-d.sy)<5) break; if(!d.plan) d.plan=planWallMove(d.seg); d.moved=true; const m=d.plan, raw=(w[0]-d.w0[0])*m.N[0]+(w[1]-d.w0[1])*m.N[1], st=isFree()?10:state.grid;
+      const want=Math.abs(m.L.ux*m.L.uy)>1e-6||isFree()?(isFree()?Math.round(raw):snapV(raw)):snapV(m.L.n+raw)-m.L.n; if(want===d.last) break; d.last=want; d.d=moveWallTo(m,want,st); d.lim=Math.abs(d.d-want)>1;
+      setStatus(Math.abs(d.d-want)>1?'これ以上は動かせません（ほかの壁や建具に当たるか、部屋がつぶれます）':'壁を '+Math.abs(Math.round(d.d))+'mm 動かしています'); break; }
     case 'moveText': { const nx=textSnapV(w[0]-drag.ox), ny=textSnapV(w[1]-drag.oy); if(nx!==drag.t.x||ny!==drag.t.y){drag.t.x=nx;drag.t.y=ny;drag.moved=true;} break; }
     case 'resizeText': { const d=drag, t=d.t, dx=w[0]-t.x, dy=w[1]-t.y, k=(dx*d.bw+dy*d.bh)/(d.bw*d.bw+d.bh*d.bh);   // 対角線方向に引いた割合で拡大縮小
       t.size=textSize=tsClamp(d.s0*k); d.moved=true; syncTextSize(); break; }
@@ -2121,16 +2244,19 @@ function endPointer(e){
     case 'dim': { const b=straightEnd(d.a,snapDraw(w)); if(d.moved&&Math.hypot(b[0]-d.a[0],b[1]-d.a[1])>=0.5){ state.dims.push({x1:d.a[0],y1:d.a[1],x2:b[0],y2:b[1]}); commit(); } break; }
     case 'erase': { const r=dragRange(d,w); const restore=!d.moved&&d.seg.o; if(restore){ if(replaceRange(r.L,r.from,r.to,RESTORE)) commit(); }
       else { const res=eraseKeepRooms(r.L,r.from,r.to); if(res.changed){ commit(); setStatus(res.kept?KEEP_MSG:hintOf(tool)); } } break; }
-    case 'open': { const r=dragRange(d,w); if(!d.moved&&!d.seg.o){ [r.from,r.to]=fitInRun(wallRun(state.walls,r.L,d.L.a,d.L.b),r.from,r.to); }   // クリックで置くときは、壁の端からはみ出さないようにずらす
+    case 'open': { const r=dragRange(d,w); if(!d.moved&&!d.seg.o){ [r.from,r.to]=clickRange(d.L,d.p0,d.s0,d.sub); }   // クリックで置くときは、壁の端からはみ出さないようにずらす
       let f=inheritFlip(r.L,r.from,r.to,d.sub); if(f===null) f=defaultFlip(d.sub,r.L,r.from,r.to);
       if(replaceRange(r.L,r.from,r.to,newOpening(d.sub,f))){ const [x,y]=P(r.L,(r.from+r.to)/2); selOpenPt=[x,y]; openFresh=!d.seg.o; fixCornerFlip(selOpen()); commit(); } updateOpenPanel(); break; }
     case 'none': if(d.changed) commit(); updatePanels(); break;
     case 'room': if(d.moved){ const [x1,x2]=[Math.min(d.a[0],d.b[0]),Math.max(d.a[0],d.b[0])], [y1,y2]=[Math.min(d.a[1],d.b[1]),Math.max(d.a[1],d.b[1])];
         if(!addManualRoom([[x1,y1],[x2,y1],[x2,y2],[x1,y2]])) setStatus('四角が小さすぎます'); }
-      else { selectRoomAt(d.w); if(selRoom) setPanelHidden(false); } break;
+      else { selectRoomAt(d.w); if(selRoom) setPanelHidden(false); }
+      if(selRoom&&!selRoom.name&&matchMedia('(pointer:fine) and (min-width:901px)').matches){ updateRoomPanel(); $('#roomName').focus({preventScroll:true}); } break;   // すぐ名前を打てるように（スマホではキーボードが出て図面が隠れるのでしない）
+    case 'moveLabel': if(d.moved) commit(); else if(tool==='select'){ const f=hitFix(d.w0), sg=f?null:nearestSeg(d.w0); if(f){ clearSel(); selFix=f; } else if(sg&&sg.o){ clearSel(); selOpenPt=midOf(sg); } } updatePanels(); break;
+    case 'moveWall': if(d.moved){ if(d.d) commit(); else if(d.plan) cancelWallMove(d.seg); if(!d.lim) setStatus(hintOf(tool)); } updatePanels(); break;
     case 'newText': { const t={x:textSnapV(d.w[0]),y:textSnapV(d.w[1]),text:'文字',size:textSize}; if(textVert) t.vert=true; if(textFontNew) t.font=textFontNew; if(textBoldNew) t.bold=true; state.texts.push(t); selText=t; commit(); updateTextPanel(); setPanelHidden(false); const inp=$('#textInput'); inp.focus(); inp.select(); break; }
     case 'moveText': if(d.moved) commit(); else if(tool==='text'){ setPanelHidden(false); $('#textInput').focus(); $('#textInput').select(); } break;
-    case 'newFix': { const vs=FIX[fixType].vars, v=vs.find(x=>x.id===fixVarSel[fixType])||vs[0]; const f={type:fixType,v:v.id,x:FIX[fixType].center?objSnap(d.w[0])-v.w/2:objSnap(d.w[0]-v.w/2),y:FIX[fixType].center?objSnap(d.w[1])-v.h/2:objSnap(d.w[1]-v.h/2),rot:0,w:v.w,h:v.h}; state.fixtures.push(f); selFix=f; updateFixPanel(); commit(); break; }
+    case 'newFix': { const vs=FIX[fixType].vars, v=vs.find(x=>x.id===fixVarSel[fixType])||vs[0]; const f={type:fixType,v:v.id,x:FIX[fixType].center?objSnap(d.w[0])-v.w/2:objSnap(d.w[0]-v.w/2),y:FIX[fixType].center?objSnap(d.w[1])-v.h/2:objSnap(d.w[1]-v.h/2),rot:0,w:v.w,h:v.h}; state.fixtures.push(f); selFix=f; fixArmed=false; updateFixPanel(); commit(); break; }
     case 'moveFix': if(d.moved) commit(); break;
     case 'pan': cv.style.cursor=exportPick?'crosshair':toolCursor(tool); break;
     case 'marquee': if(d.moved){ selectInRect({x1:Math.min(d.a[0],w[0]),y1:Math.min(d.a[1],w[1]),x2:Math.max(d.a[0],w[0]),y2:Math.max(d.a[1],w[1])}); }
@@ -2162,7 +2288,8 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.key==='s'||e.key==='S')){ e.preventDefault(); if(document.activeElement&&document.activeElement.blur) document.activeElement.blur(); e.shiftKey?saveAs():saveFile(); return; }
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.key==='o'||e.key==='O')){ e.preventDefault(); openFile(); return; }
-  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return;
+  if(e.target.id==='roomName'&&!e.target.value&&(e.ctrlKey||e.metaKey)&&(e.key==='z'||e.key==='y')) e.target.blur();   // 部屋を選んだ直後の空の欄では、戻す・やり直すを図面に効かせる
+  else if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return;
   if(e.code==='Space'){space=true;e.preventDefault();return;}
   if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault(); e.shiftKey?redoFn():undo(); return;}
   if((e.ctrlKey||e.metaKey)&&e.key==='y'){e.preventDefault(); redoFn(); return;}
@@ -2182,12 +2309,13 @@ window.addEventListener('keydown',e=>{
   { const za={']':'up','[':'down','}':'front','{':'back'}[e.key]; if(za) doAction(za); }
   if(e.key==='Delete'||e.key==='Backspace'){ e.preventDefault(); deleteSel(); }
   // 選択中の文字を矢印キーで 10mm（Shift で 100mm）ずつ動かす
-  { const ar={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]; if(ar&&visKind()==='text'&&selText){ e.preventDefault(); const st=e.shiftKey?100:10; selText.x+=ar[0]*st; selText.y+=ar[1]*st; commit(); } }
+  { const ar={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]; if(ar&&visKind()==='text'&&selText){ e.preventDefault(); const st=e.shiftKey?100:10; selText.x+=ar[0]*st; selText.y+=ar[1]*st; commit(); }
+    if(ar&&visKind()==='wall'){ e.preventDefault(); const sg=selWall(), m=planWallMove(sg), k=ar[0]*m.N[0]+ar[1]*m.N[1]; if(Math.abs(k)<0.3) return; const st=e.shiftKey?10:state.grid; if(moveWallTo(m,Math.sign(k)*st,st)) commit(); else { cancelWallMove(sg); setStatus('これ以上は動かせません（ほかの壁や建具に当たるか、部屋がつぶれます）'); } updatePanels(); render(); } }
 });
 window.addEventListener('keyup',e=>{if(e.code==='Space')space=false;});
 
 // ===== ツール・パネル =====
-const HINTS={select:'クリックで選択、何もない所からドラッグで囲むとまとめて選択。設備・文字・建具はドラッグで移動、四角／丸のつまみを引いてサイズ変更、Deleteで削除、Escで解除',erase:'ドア・窓をクリックで壁に戻す。壁はクリックで1グリッド分、なぞった範囲が消える。文字・設備・寸法線はクリックで削除',room:'クリック：壁で囲まれた場所を部屋に／ドラッグ：四角で部屋を作る（壁が無くても可）',fix:'クリックで配置（パターンは右の欄で選択）。ドラッグで移動、Rで回転、Mで反転、Ctrl+Dで複製',text:'クリックで文字を置き、パネルの欄で内容を編集。文字をクリックで選択、ドラッグで移動',dim:'ドラッグで寸法線を引きます（両端はグリッドに吸着）',pan:'ドラッグで移動、ホイールで拡大縮小（どのツールでも右ドラッグで移動できます）'};
+const HINTS={select:'クリックで選択、何もない所からドラッグで囲むとまとめて選択。設備・文字・部屋名・建具・壁はドラッグで移動、四角／丸のつまみを引いてサイズ変更、Deleteで削除、Escで解除',erase:'ドア・窓をクリックで壁に戻す。壁はクリックで1グリッド分、なぞった範囲が消える。文字・設備・寸法線はクリックで削除',room:'クリック：壁で囲まれた場所を部屋に／ドラッグ：四角で部屋を作る（壁が無くても可）',fix:'クリックで配置（パターンは右の欄で選択）。ドラッグで移動、Rで回転、Mで反転、Ctrl+Dで複製',text:'クリックで文字を置き、パネルの欄で内容を編集。文字をクリックで選択、ドラッグで移動',dim:'ドラッグで寸法線を引きます（両端はグリッドに吸着）',pan:'ドラッグで移動、ホイールで拡大縮小（どのツールでも右ドラッグで移動できます）'};
 function hintOf(t){ if(t==='arrow') return '矢印の点を順にクリック。最後の点をもう一度クリック（または Enter）で完成'; if(t==='room'&&roomMode==='poly') return '部屋の角を順にクリック。最初の角をクリック（または Enter）で完成'; if(t==='wall') return 'ドラッグで壁を引きます（'+ANGLE_MODES[state.angle]+'）。Shift で縦横にまっすぐ、緑の丸は既存の壁に吸着。既存の壁をクリックで厚さを変更'; if(t==='door'||t==='window'){ const o=OPEN[curSub()]; return o.name+'（標準幅 '+o.w+'mm）：壁をクリックで配置、ドラッグで幅指定。配置済みをクリックで選択'; } return HINTS[t]; }
 let statusMsg='';
 // スマホ幅で設定欄をたたむ（どの端末でも開閉の状態を覚える。PC 幅では常に表示）
@@ -2196,7 +2324,7 @@ function setPanelHidden(h,init){ document.body.classList.toggle('panelHidden',h)
 $('#panelBar').onclick=()=>setPanelHidden(!document.body.classList.contains('panelHidden'));
 { let h=false; try{ h=localStorage.getItem(PANEL_KEY)==='1'; }catch(e){} setPanelHidden(h,true); }
 function setStatus(msg){ statusMsg=msg; $('#status').textContent='グリッド '+gridLabel()+(state.freePlace?'（設備・建具は自由配置）':'')+' ｜ '+msg; }
-function setTool(t){ if(ulMode) setUlMode(null); if(t!=='room') roomDraft=null; if(t!=='arrow') arrowDraft=null; tool=t; if(t!=='select'){ if(t!=='door'&&t!=='window') selOpenPt=null; if(t!=='text') selText=null; if(t!=='arrow') selArrow=null; selWallPt=null; selDim=null; }
+function setTool(t){ if(ulMode) setUlMode(null); fixArmed=false; $('#panel').scrollTop=0; if(t!=='room') roomDraft=null; if(t!=='arrow') arrowDraft=null; tool=t; if(t!=='select'){ if(t!=='door'&&t!=='window') selOpenPt=null; if(t!=='text') selText=null; if(t!=='arrow') selArrow=null; selWallPt=null; selDim=null; }
   $$('#rail button').forEach(b=>b.classList.toggle('on',b.dataset.tool===t)); $$('#panel section').forEach(s=>s.classList.toggle('on',s.dataset.for===t)); setStatus(hintOf(t)); cv.style.cursor=toolCursor(t); hover=null; updatePanels(); render(); }
 $$('#rail button').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 $$('#thickSeg button, #thickSegExt button').forEach(b=>b.onclick=()=>{state.thick=b.dataset.th; $$('#thickSeg button, #thickSegExt button').forEach(x=>x.classList.toggle('on',x===b)); save(); render();});
@@ -2337,13 +2465,15 @@ function selectRoomAt(w){ const ms=shapeAt(w); if(ms&&ms.manual){ selRoom=ms.pro
   selRoom=r.props; updateRoomPanel(); render(); }
 function updateRoomPanel(){ $('#roomDraftBox').style.display=roomDraft?'':'none'; const on=!!selRoom; $('#roomNone').style.display=on?'none':''; $('#roomSel').style.display=on&&(tool==='room'||tool==='select')?'':'none'; if(!on) return;
   { const r=shapeOf(selRoom); $('#roomM2').textContent=r?'面積 '+m2Tsubo(r.area)+'・'+areaText(r.area,'jo')+(r.manual?'（手で作った部屋）':''):''; }
-  $('#roomAddArea').style.display=tool==='select'?'':'none';
+  $('#roomAddArea').style.display=tool==='select'?'':'none'; $('#roomOff').style.display=selRoom.off?'':'none';
   { const r=shapeOf(selRoom), auto=r?areaText(r.area,'jo'):'';
     if(document.activeElement!==$('#roomJo')) $('#roomJo').value=selRoom.jo||''; $('#roomJo').classList.remove('bad');
     $('#roomJoHint').textContent=(selRoom.jo?'手で入れた帖数を表示しています（計算では '+auto+'）。空欄にすると自動に戻ります。':'空欄なら壁の形から自動で計算します（いまは '+auto+'）。入れた数字をそのまま表示します（5.0 と入れると「5.0帖」）。')+((selRoom.area||'jo')==='m2'||(selRoom.area||'jo')==='none'?' 面積の表示が「帖」か「両方」のときに出ます。':''); }
   $('#roomName').value=selRoom.name||''; $('#roomArea').value=selRoom.area||'jo'; $$('#swatches button, #swatchesExt button').forEach(b=>b.classList.toggle('on',(b.dataset.c||null)===(selRoom.color||null))); if(selRoom.color) $('#roomColorPick').value=selRoom.color; }
 $('#roomName').oninput=e=>{ if(selRoom){selRoom.name=e.target.value; render();} };
 $('#roomName').onchange=()=>{ if(selRoom) commit(); };
+$('#roomName').onkeydown=e=>{ if((e.key==='Enter'||e.key==='Escape')&&!e.isComposing){ e.preventDefault(); e.target.blur(); } };
+$('#roomOff').onclick=()=>{ if(!selRoom||!selRoom.off) return; delete selRoom.off; commit(); updateRoomPanel(); };
 $('#roomArea').onchange=e=>{ if(selRoom){selRoom.area=e.target.value; commit(); updateRoomPanel();} };
 // 帖数の手入力：全角数字・「帖」「畳」付きも受け付け、正の数だけを文字列のまま持つ（空欄で自動に戻す）
 function parseJo(v){ v=String(v||'').normalize('NFKC').replace(/\s|帖|畳|じょう/g,''); if(v==='') return ''; return /^\d{1,3}(\.\d{1,2})?$/.test(v)&&+v>0?v.replace(/^0+(?=\d)/,''):null; }
@@ -2384,11 +2514,11 @@ function fixIcon(v,W=46,H=34){ const d=window.devicePixelRatio||1, cvs=document.
 function buildFixTypes(){ const el=$('#fixTypes'); el.innerHTML='';
   for(const [cat,label] of FIX_CATS){ const h=document.createElement('h3'); h.textContent=label; el.appendChild(h); const row=document.createElement('div'); row.className='chips icons';
     for(const k in FIX){ if(FIX[k].cat!==cat) continue; const b=iconChip(fixIcon(FIX[k].vars[0]),FIX[k].name); b.dataset.k=k; b.classList.toggle('on',k===fixType);
-      b.onclick=()=>{ fixType=k; $$('#fixTypes button').forEach(x=>x.classList.toggle('on',x===b)); buildFixVars(); }; row.appendChild(b); }
+      b.onclick=()=>{ fixType=k; fixArmed=true; $$('#fixTypes button').forEach(x=>x.classList.toggle('on',x===b)); buildFixVars(); }; row.appendChild(b); }
     el.appendChild(row); } }
 function buildFixVars(){ const d=FIX[fixType], el=$('#fixVars'); el.innerHTML=''; $('#fixVarsBox').style.display=d.vars.length>1?'':'none'; const cur=fixVarSel[fixType]||d.vars[0].id;
   $('#fixVarsTitle').textContent=d.name+'のパターン';
-  for(const x of d.vars){ const b=iconChip(fixIcon(x),x.name); b.classList.toggle('on',x.id===cur); b.onclick=()=>{ fixVarSel[fixType]=x.id; [...el.children].forEach(y=>y.classList.toggle('on',y===b)); }; el.appendChild(b); } }
+  for(const x of d.vars){ const b=iconChip(fixIcon(x),x.name); b.classList.toggle('on',x.id===cur); b.onclick=()=>{ fixVarSel[fixType]=x.id; fixArmed=true; [...el.children].forEach(y=>y.classList.toggle('on',y===b)); }; el.appendChild(b); } }
 function updateFixPanel(){ const f=selFix&&state.fixtures.includes(selFix)?selFix:null; if(!f) selFix=null; $('#fixSel').style.display=(f&&(tool==='fix'||tool==='select'))?'':'none'; if(!f) return;
   const d=FIX[f.type], v=fixVar(f); const [w,h]=fixSize(f); $('#fixSelName').textContent='選択中：'+d.name+(d.vars.length>1?'（'+v.name+'）':''); $('#fixW').value=w; $('#fixH').value=h;
   const vc=$('#fixSelVars'); vc.innerHTML=''; vc.style.display=d.vars.length>1?'':'none';
@@ -2450,7 +2580,10 @@ function updateMultiPanel(){ const on=visKind()==='multi'; $('#multiSel').style.
   const rs=areaRegions(), ma=$('#multiArea'); ma.style.display=rs.length?'':'none'; if(rs.length) ma.textContent='囲んだ部屋 '+rs.length+' 室：'+m2Tsubo(rs.reduce((a,r)=>a+r.area,0)); }
 $('#multiDup').onclick=()=>doAction('dup'); $('#multiDel').onclick=()=>doAction('del'); $('#multiClear').onclick=()=>{ clearSel(); updatePanels(); render(); };
 let lastVis=null;
-function updatePanels(){ const vk=visKind(); if(vk!==lastVis){ lastVis=vk; if(vk&&matchMedia('(max-width:900px)').matches) $('#panel').scrollTop=0; }   // スマホでは選んだものの欄が見えるよう上へ
+// 選んだものが変わったら、その欄（いちばん上）が見えるように右の欄を先頭へ戻す
+function panelToSel(){ const k=visKind()||(tool==='room'&&selRoom?'room':null); let key=k; if(k==='open'){ const o=selOpen().o; key=o.id||'open'; } else if(k) key={fix:selFix,text:selText,room:selRoom,dim:selDim,arrow:selArrow}[k]||k;
+  if(key!==lastVis){ lastVis=key; if(key) $('#panel').scrollTop=0; } }
+function updatePanels(){
   updateMultiPanel(); updateAreaPanel(); updateFixPanel(); updateTextPanel(); updateOpenPanel(); updateRoomPanel(); updateWallPanel(); updateDimPanel(); updateArrowPanel(); $('#selNone').style.display=visKind()?'none':''; }
 
 // ===== 選択中のものへの操作 =====
@@ -2495,7 +2628,7 @@ function deleteSel(){ const k=visKind(); if(!k||k==='area') return;   // 面積�
   else if(k==='room') $('#roomDel').click();
   updatePanels(); render(); }
 function doAction(a){ const k=visKind();
-  if(a==='rot'&&k==='fix'){ if(selFix.ang) setFixAngle(selFix,fixDeg(selFix)+90); else selFix.rot=(selFix.rot+1)%4; commit(); }
+  if(a==='rot'&&k==='fix'){ const [w0,h0]=fixDims(selFix); selFix.rot=(selFix.rot+1)%4; selFix.x+=(w0-h0)/2; selFix.y+=(h0-w0)/2; commit(); updateFixPanel(); }   // 中心を保ってその場で回す（丸めないので 4 回で必ず元に戻る）
   else if(a==='mir'&&k==='fix'){ selFix.mir=!selFix.mir; commit(); }
   else if(a==='dup'){ if(k==='multi') dupMulti(); else if(k==='text') dupText(); else dupFix(); }
   else if(a==='del') deleteSel();
@@ -2545,6 +2678,7 @@ function bbox(){ let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity, any=fals
   for(const rm of state.rooms) if(rm.poly) for(const [x,y] of rm.poly) ext(x,y,x,y);
   for(const a of state.arrows) for(const [x,y] of a.pts) ext(x-150,y-150,x+150,y+150);
   for(const d of state.dims){ ext(Math.min(d.x1,d.x2)-200,Math.min(d.y1,d.y2)-300,Math.max(d.x1,d.x2)+200,Math.max(d.y1,d.y2)+100); }
+  for(const r of roomShapes()){ const l=roomLabel(r); if(l) ext(...l.box); }
   return any?{x1,y1,x2,y2}:null; }
 function fitView(){ const b=bbox()||{x1:AREA_W/2-16*MOD,y1:AREA_H/2-12*MOD,x2:AREA_W/2+16*MOD,y2:AREA_H/2+12*MOD}; const m=2*MOD; const z=clamp(Math.min(W/(b.x2-b.x1+2*m),(H-30)/(b.y2-b.y1+2*m)),ZMIN,60/MOD); view.z=z; view.x=(b.x1+b.x2)/2-W/2/z; view.y=(b.y1+b.y2)/2-H/2/z; render(); }
 $('#zoomFit').onclick=fitView;
@@ -2634,7 +2768,7 @@ function syncPanels(){ $$('#areaAllSeg button').forEach(x=>x.classList.toggle('o
 // ===== ヘルプ（2026-12-18）=====
 // 右上の「？」・F1・? キーで開く。HELP の各項目は {id, cat, t:見出し, k:検索用の言い換え（ひらがな読みも）, b:本文 HTML, tool?:「このツールを使う」で切り替えるツール}
 // 検索は見出し・言い換え・本文を、全角半角・カタカナひらがな・大文字小文字をそろえてから探す（空白で区切った語はすべて含むものだけ）
-const APP_VERSION = '2026.12.23';
+const APP_VERSION = '2026.12.26';
 const HELP_CATS = [['start','はじめに'],['under','画像から作る'],['wall','壁'],['open','ドア・窓'],['room','部屋・面積'],['fix','設備・家具'],['text','文字・寸法'],['ext','庭・外構'],['edit','選択・編集'],['file','保存・書き出し'],['view','画面・スマホ'],['faq','よくある質問'],['key','ショートカット']];
 const K = s => `<kbd>${s}</kbd>`;
 const HELP = [
@@ -2673,11 +2807,11 @@ const HELP = [
  {id:'screen',cat:'start',t:'画面の見方',k:'画面 説明 ボタン どこ 場所 がめん',b:`<ul>
   <li><b>左の列</b>：ツール（選択・壁・消す・ドア・窓・部屋・設備・文字・矢印・寸法・移動）。</li>
   <li><b>中央</b>：図面。マス目（グリッド）に吸い付きます。</li>
-  <li><b>右の欄</b>：いま選んでいるツールの設定と、選んだもの（ドア・部屋など）の設定。</li>
+  <li><b>右の欄</b>：いま選んでいるツールの設定。ドアや部屋などを選ぶと、その設定がいちばん上に出ます。</li>
   <li><b>上</b>：戻す・進む、拡大・縮小・全体、ファイル名、読込・保存、白紙、JPEG書き出し、ヘルプ（？）。</li>
   <li><b>下の状況欄</b>：グリッドの間隔と、今できる操作のヒント。</li></ul>`},
  {id:'samples',cat:'start',t:'サンプル図面を開く',k:'サンプル 見本 例 テンプレート ひな形',b:`<p>見本の図面を読み込みます。<b>今の図面は置き換わる</b>ので、必要なら先に「保存」してください。</p><div class="helpSamples"></div>`},
- {id:'grid',cat:'start',t:'グリッド（吸い付く間隔）を変える',k:'グリッド マス 目盛り 吸着 スナップ 細かく ずれる 半端 間隔 455 910 自由配置',b:`<p>右の欄のいちばん上で選びます。標準は 455mm（半間）。910・455・300・100・50・10mm と、910mm の 1/2・1/4・1/8、好きな数値（10〜2000mm）にできます。</p>
+ {id:'grid',cat:'start',t:'グリッド（吸い付く間隔）を変える',k:'グリッド マス 目盛り 吸着 スナップ 細かく ずれる 半端 間隔 455 910 自由配置',b:`<p>右の欄の「グリッド」で選びます。標準は 455mm（半間）。910・455・300・100・50・10mm と、910mm の 1/2・1/4・1/8、好きな数値（10〜2000mm）にできます。</p>
   <ul><li>壁・ドア・設備・寸法はこの間隔に吸い付きます。</li>
   <li>「設備・建具はグリッドに吸着させない（自由配置）」にすると、設備とドア・窓は 1mm 単位で動きます。</li>
   <li>${K('Alt')} を押している間だけ、吸い付く・吸い付かないが逆になります。</li></ul>`},
@@ -2685,6 +2819,10 @@ const HELP = [
  {id:'wall',cat:'wall',tool:'wall',t:'壁を引く',k:'壁 線 引く 描く 外壁 間仕切り かべ ひく',b:`<ol><li>左の「壁」${K('1')}を選ぶ。</li><li>図面の上で、始まりから終わりまでドラッグ。長さが表示されます。</li></ol>
   <ul><li>${K('Shift')} を押しながらだと、必ず縦か横にまっすぐ引けます。</li>
   <li>緑の丸が出たら、すでにある壁の端や線の上に吸い付いています。壁どうしがきちんとつながり、部屋として認識されます。</li></ul>`},
+ {id:'wallmove',cat:'wall',tool:'select',t:'壁を動かす（部屋を広げる・狭める）',k:'壁 動かす 移動 ずらす 広げる 狭める 部屋の大きさ 間取り変更',b:`<ol><li>「選択」${K('V')}で壁を押したまま、動かしたい方へドラッグ。</li></ol>
+  <ul><li>同じ直線でつながっている壁と、その上のドア・窓がまとめて動きます。付いている壁は伸び縮みし、部屋の帖数も変わります。</li>
+  <li>壁を選んで矢印キーを押すと、グリッド1つ分ずつ（${K('Shift')} で 10mm ずつ）動きます。</li>
+  <li>部屋がつぶれる所や、ほかの壁・ドアに当たる所では止まります。設備・文字と、離して引いた寸法線は動きません。</li></ul>`},
  {id:'thick',cat:'wall',tool:'wall',t:'壁の厚さを変える',k:'厚さ 太さ 外壁 厚い 薄い 普通 あつさ',b:`<p>壁ツールの「厚さ」で、薄い 65mm／普通 100mm／厚い 150mm を選びます。これから引く壁に使われます。</p>
   <ul><li>すでにある壁は、壁ツールでその壁を<b>クリック</b>（ドラッグしない）すると、選んでいる厚さに変わります。</li>
   <li>選択ツールで壁を選び、右の欄で変えることもできます。</li></ul>`},
@@ -2700,7 +2838,7 @@ const HELP = [
  {id:'opening',cat:'open',tool:'door',t:'ドア・窓を置く',k:'ドア 窓 建具 扉 置く 入れる 玄関ドア とびら まど',b:`<ol><li>「ドア」${K('3')}か「窓」${K('4')}を選び、右の欄で種類を押す。</li>
   <li>壁を<b>クリック</b>すると標準の幅で置けます。壁に沿って<b>ドラッグ</b>すると幅を決められます。</li></ol>
   <ul><li>ドアは部屋の内側へ開き、窓のシャッター・面格子・出窓は外側に付くよう、向きが自動で決まります（部屋と部屋の間の壁は自動では決まりません）。</li>
-  <li>壁の端に近い所をクリックしても、壁からはみ出さない位置に置かれます。</li></ul>`},
+  <li>壁の端や、別の壁が突き当たっている所の近くをクリックすると、またがないように片側へ寄せて置きます。すき間が標準の幅より狭いときは、幅を縮めて収めます。</li></ul>`},
  {id:'types',cat:'open',t:'ドア・窓の種類',k:'種類 一覧 引き戸 開き戸 引戸 折れ戸 掃き出し 出窓',b:`<p><b>ドア（10種類）</b>：片開き・両開き・親子・片引き戸・引違い戸・両引き戸・引込み戸・アウトセット・折れ戸・開口</p>
   <p><b>窓（10種類）</b>：引違い窓・掃き出し窓・片引き窓・FIX窓・上げ下げ窓・片開き窓・すべり出し窓・ルーバー窓・出窓・小窓</p>`},
  {id:'flip',cat:'open',t:'ドア・窓の向きを変える',k:'向き 反対 逆 開く方向 吊元 左右 内開き 外開き 回転 むき',b:`<ul><li>同じ種類を選んだまま、そのドアをもう一度クリックすると向きが順に切り替わります。</li>
@@ -2716,8 +2854,8 @@ const HELP = [
  {id:'odel',cat:'open',t:'ドア・窓を消す（壁に戻す）',k:'ドア 窓 消す 削除 戻す 壁に戻す',b:`<ul><li>「消す」ツールでドア・窓をクリックすると、ただの壁に戻ります（壁の厚さはそのまま）。</li>
   <li>選択ツールで選び、ごみ箱ボタンか「壁に戻す」でも同じです。</li></ul>`},
  // ---- 部屋・面積
- {id:'room',cat:'room',tool:'room',t:'部屋に名前と色を付ける',k:'部屋 名前 色 塗る LDK 洋室 和室 ラベル へや なまえ いろ',b:`<ol><li>「部屋」${K('5')}を選び、壁に囲まれた所をクリック。</li><li>右の欄の「LDK」「洋室」などを押すと、名前と色がまとめて付きます。名前は欄に打ち込んでもかまいません。</li></ol>
-  <ul><li>壁がない所は、ドラッグで四角く囲むと部屋になります。L字や斜めは「角をクリックして囲む」。</li></ul>`},
+ {id:'room',cat:'room',tool:'room',t:'部屋に名前と色を付ける',k:'部屋 名前 色 塗る LDK 洋室 和室 ラベル へや なまえ いろ',b:`<ol><li>「部屋」${K('5')}を選び、壁に囲まれた所をクリック。</li><li>右の欄の「LDK」「洋室」などを押すと、名前と色がまとめて付きます。名前は欄に打ち込んでもかまいません（パソコンでは、部屋をクリックしてそのまま打てます。${K('Enter')} で確定）。</li></ol>
+  <ul><li>部屋名は、選択ツールか部屋ツールでドラッグすると動かせます。設備やドアに重なるときに使ってください。</li><li>壁がない所は、ドラッグで四角く囲むと部屋になります。L字や斜めは「角をクリックして囲む」。</li></ul>`},
  {id:'color',cat:'room',t:'部屋の色をあとから変える',k:'色 変える 塗り なし 白 カラー いろ',b:`<p>選択ツールか部屋ツールで部屋をクリックし、右の欄の色見本を押します。「その他の色」で好きな色、斜線の見本で「塗りなし」。何度でも変えられます。</p>`},
  {id:'jo',cat:'room',tool:'room',t:'帖数・㎡の表示と換算',k:'帖 畳 じょう 面積 ㎡ 平米 換算 広さ 表示 1.62',b:`<ul><li>部屋ツールの「面積の表示（全部の部屋）」で、帖／㎡／両方／なしを一度に切り替えます。1部屋だけ変えるときは、その部屋を選んで「面積の表示」を変えます。</li>
   <li>「帖の換算」は 910×1820mm＝1帖 か 1.62㎡＝1帖。不動産の広告では 1帖あたり 1.62㎡以上で数える決まりで、どちらもその範囲に収まります。</li>
@@ -2733,8 +2871,9 @@ const HELP = [
   <ul><li>壁を延ばしてつなぐ（壁の端に緑の丸が出る所まで）。</li><li>壁のない境目は「区切り線」で閉じる。</li><li>または、ドラッグで四角く囲んで部屋を作る。</li></ul>`},
  // ---- 設備
  {id:'fix',cat:'fix',tool:'fix',t:'設備・家具を置く',k:'設備 家具 キッチン 浴室 風呂 ユニットバス トイレ 洗面 洗濯機 冷蔵庫 ベッド ソファ 収納 クローゼット せつび',b:`<ol><li>「設備」${K('6')}を選び、右の欄で種類とパターン（例：トイレ→タンクレス）を押す。</li><li>図面をクリックすると置けます。大きさは日本の一般的な実寸です。</li></ol>
+  <p>すでにある設備をクリックすると、その設備が選ばれます。上に重ねて置くときは、右の欄で種類かパターンを押してからクリックしてください（1回ごと）。</p>
   <p>設備に文字は入りません。名前を書くときは文字ツールで書き足してください。</p>`},
- {id:'fixedit',cat:'fix',tool:'select',t:'設備を回す・反転・大きさを変える',k:'回転 回す 向き 反転 サイズ 大きさ 角度 斜め まわす',b:`<ul><li>${K('R')}：90°回転、${K('M')}：左右反転（浮かぶボタンでも）。</li>
+ {id:'fixedit',cat:'fix',tool:'select',t:'設備を回す・反転・大きさを変える',k:'回転 回す 向き 反転 サイズ 大きさ 角度 斜め まわす',b:`<ul><li>${K('R')}：その場で90°回転、${K('M')}：左右反転（浮かぶボタンでも）。</li>
   <li>上の回転つまみをドラッグすると好きな角度に回せます（15°ごと・壁の向きに吸い付きます）。角度は右の欄に数値でも入れられます。</li>
   <li>四隅と辺のつまみで大きさを変えられます。右の欄の幅・奥行き・サイズのボタンでも。</li></ul>`},
  {id:'kitchen',cat:'fix',t:'キッチンの設定（コンロ・IH・食洗機）',k:'キッチン コンロ IH ガス 食洗機 口 シンク',b:`<p>キッチンを選ぶと、右の欄で口数（なし・1〜4口）、ガス／IH、食洗機を選べます。I型・対面・L型・II型・コの字・アイランド・ミニのほか、シンク台・コンロ台・調理台の部品を並べて好きな形にもできます。</p>`},
@@ -2754,7 +2893,7 @@ const HELP = [
   <p>庭と駐車場を分けるときは、境目に区切り線を引きます。</p>`},
  // ---- 選択・編集
  {id:'select',cat:'edit',tool:'select',t:'選ぶ・動かす・消す',k:'選択 選ぶ 動かす 移動 削除 消す えらぶ',b:`<ul><li>「選択」${K('V')}でクリックすると、文字・設備・寸法線・ドア・窓・壁・部屋を選べます。</li>
-  <li>選んだものの近くに出るボタンで、回転・複製・削除など。右の欄で細かく変えられます。</li>
+  <li>設備・文字・部屋名・ドア・窓・壁はドラッグで動かせます。</li><li>選んだものの近くに出るボタンで、回転・複製・削除など。右の欄で細かく変えられます。</li>
   <li>${K('Delete')} で削除、${K('Esc')} で選択を外します。</li></ul>`},
  {id:'multi',cat:'edit',tool:'select',t:'まとめて選ぶ・まとめて動かす',k:'まとめて 複数 範囲 全部 一括 移動 コピー 囲む',b:`<p>選択ツールで、何もない所からドラッグして四角く囲むと、中に丸ごと入っているものをまとめて選べます。囲みの中をドラッグでまとめて移動、${K('Ctrl+D')} でまとめて複製、${K('Delete')} でまとめて削除。</p>`},
  {id:'undo',cat:'edit',t:'元に戻す・やり直す',k:'戻す 元に戻す 取り消し 間違えた まちがえた 間違い まちがい 失敗 アンドゥ やり直し もどす',b:`<p>${K('Ctrl+Z')}（Mac は ${K('⌘+Z')}）か上の「↶」で1つ前に戻ります。100回まで戻せます。やり直しは ${K('Ctrl+Y')} か「↷」。</p>`},
@@ -2782,7 +2921,7 @@ const HELP = [
   <li>ブラウザの「ホーム画面に追加」で、アプリのようにアイコンから開けます。</li></ul>`},
  {id:'mono',cat:'view',tool:'fix',t:'設備をモノクロで表示する',k:'モノクロ 白黒 カラー 色なし',b:`<p>設備ツールの「表示スタイル」で、カラー／モノクロを切り替えます。書き出す JPEG にもそのまま出ます。</p>`},
  // ---- よくある質問
- {id:'faq-label',cat:'faq',t:'部屋の名前が重なる・はみ出す',k:'重なる はみ出す 文字 狭い 部屋名 読めない',b:`<p>トイレや収納など狭い部屋では、名前が入りきらないことがあります。短い名前（例：WC）にする、その部屋の面積の表示を「なし」にする、または文字ツールで別の場所に書くと読みやすくなります。</p>`},
+ {id:'faq-label',cat:'faq',t:'部屋の名前が重なる・はみ出す',k:'重なる はみ出す 文字 狭い 部屋名 読めない',b:`<ul><li>名前が部屋に入りきらないときは、自動で2〜3行に分けるか、縦書きにするか、小さくします。</li><li>設備やドアに重なるときは、選択ツールか部屋ツールで部屋名をドラッグして動かしてください。「部屋名を元の位置に戻す」で戻せます。</li><li>それでも読みにくいときは、短い名前（例：WC）にするか、その部屋の面積の表示を「なし」にしてください。</li></ul>`},
  {id:'faq-door',cat:'faq',t:'ドアが部屋の外に開いている',k:'外に開く 向き 逆 反対 開き方',b:`<p>部屋と部屋の間の壁では、どちらに開くかを自動で決められません。そのドアを同じ種類のままもう一度クリックするか、選択ツールで選んで「向きを変える」を押してください。</p>`},
  {id:'faq-grid',cat:'faq',t:'壁や設備が思った位置に置けない',k:'ずれる 合わない 半端 置けない 吸い付く 位置',b:`<p>グリッドの間隔に吸い付いているためです。グリッドを細かくする（100mm や 10mm）、${K('Alt')} を押しながら動かす、または「自由配置」をオンにしてください。</p>`},
  {id:'faq-pc',cat:'faq',t:'別のパソコンで続きを描きたい',k:'別のパソコン 共有 送る 引き継ぎ 持ち出す 移す',b:`<p>「保存」で作った .json ファイルを、メールや共有フォルダで移し、そちらで「読込」してください。自動保存はそのパソコンのブラウザの中だけにあります。</p>`},
